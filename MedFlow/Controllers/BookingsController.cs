@@ -23,7 +23,12 @@ public class BookingsController : ApiControllerBase
     [AllowAnonymous]
     public async Task<ActionResult<BookingDto>> Create([FromBody] CreateBookingRequest request, CancellationToken ct)
     {
-        var result = await _bookings.CreateAsync(request, ct);
+        // Endpoint ochiq: mehmonda token yo'q. Token bo'lsa, retsept egasini tekshirish uchun kimligini uzatamiz.
+        var requester = User.Identity?.IsAuthenticated == true
+            ? new BookingRequester(User.IsPatient() ? User.GetLinkedPatientId() : null, User.IsStaff())
+            : BookingRequester.Guest;
+
+        var result = await _bookings.CreateAsync(request, requester, ct);
         if (!_bookings.IsValid)
         {
             return FromStatus(result, _bookings);

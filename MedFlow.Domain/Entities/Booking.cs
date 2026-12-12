@@ -61,9 +61,21 @@ public partial class Booking : IHaveIdProp<long>
     [StringLength(300)]
     public string? PrescriptionFile { get; set; }
 
-    /// <summary>Retsept rasmi Base64 data URL sifatida (MVP; keyinchalik fayl xranilishiga ko'chirish mumkin).</summary>
+    /// <summary>
+    /// Eski yo'l: retsept rasmi Base64 data URL sifatida bron ichida saqlanardi.
+    /// Endi yozilmaydi va API orqali qaytarilmaydi; faqat eski yozuvlar uchun ustun qoldirilgan.
+    /// Yangi bronlarda retsept <see cref="PrescriptionId"/> orqali bog'lanadi.
+    /// </summary>
     [Column("PRESCRIPTION_URL", TypeName = "text")]
     public string? PrescriptionUrl { get; set; }
+
+    /// <summary>
+    /// POST /Prescriptions/Upload orqali yuklangan retsept. Fayl MinIO'da yopiq saqlanadi,
+    /// ko'rish uchun GET /Prescriptions/GetById/{id} vaqtinchalik havola beradi.
+    /// </summary>
+    [Column("PRESCRIPTION_ID")]
+    [Precision(19)]
+    public long? PrescriptionId { get; set; }
 
     /// <summary>"Yangi" | "Kelgan" | "Jarayonda" | "Yakunlandi" | "Bekor qilindi".</summary>
     [Column("STATUS")]
@@ -79,4 +91,7 @@ public partial class Booking : IHaveIdProp<long>
 
     [ForeignKey(nameof(NurseId))]
     public virtual Nurse Nurse { get; set; } = null!;
+
+    [ForeignKey(nameof(PrescriptionId))]
+    public virtual Prescription? Prescription { get; set; }
 }

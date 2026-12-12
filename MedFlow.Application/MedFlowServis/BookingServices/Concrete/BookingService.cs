@@ -22,7 +22,7 @@ public class BookingService : StatusGenericHandler, IBookingService
         _mapper = mapper;
     }
 
-    public async Task<BookingDto?> CreateAsync(CreateBookingRequest request, CancellationToken ct = default)
+    public async Task<BookingDto?> CreateAsync(CreateBookingRequest request, BookingRequester requester, CancellationToken ct = default)
     {
         var fullName = request.FullName?.Trim() ?? string.Empty;
         var phone = request.Phone?.Trim() ?? string.Empty;
@@ -109,6 +109,33 @@ public class BookingService : StatusGenericHandler, IBookingService
             return null;
         }
 
+        // Retsept faqat Prescriptions/Upload orqali yuklanadi (turi va hajmi tekshiriladi, fayl yopiq saqlanadi).
+        // Bu yerda faqat uning Id si qabul qilinadi va egasi tekshiriladi.
+        long? prescriptionId = null;
+        if (request.PrescriptionId is { } requestedPrescriptionId)
+        {
+            if (!requester.IsStaff && requester.PatientId is null)
+            {
+                AddError("Retsept biriktirish uchun tizimga kiring.");
+                return null;
+            }
+
+            var prescription = await _uow.Prescriptions.GetByIdAsync(requestedPrescriptionId, ct);
+            if (prescription is null)
+            {
+                AddError($"Retsept (Id={requestedPrescriptionId}) topilmadi.");
+                return null;
+            }
+
+            if (!requester.IsStaff && !await IsSelfOrChildAsync(requester.PatientId!.Value, prescription.PatientId, ct))
+            {
+                AddError("Bu retsept sizga tegishli emas.");
+                return null;
+            }
+
+            prescriptionId = prescription.Id;
+        }
+
         var visitPrice = nurse.PricePerVisit > 0 ? nurse.PricePerVisit : BookingConstants.DefaultNurseVisitPrice;
         var totalPrice = visitPrice + (serviceType == BookingConstants.ServiceTypeHome ? BookingConstants.HomeVisitFee : 0m);
 
@@ -126,7 +153,7 @@ public class BookingService : StatusGenericHandler, IBookingService
             BookingDate = bookingDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
             BookingTime = bookingTime.ToString("HH:mm", CultureInfo.InvariantCulture),
             PrescriptionFile = string.IsNullOrWhiteSpace(request.PrescriptionFile) ? null : request.PrescriptionFile.Trim(),
-            PrescriptionUrl = string.IsNullOrWhiteSpace(request.PrescriptionUrl) ? null : request.PrescriptionUrl,
+            PrescriptionId = prescriptionId,
             Status = BookingConstants.StatusNew,
             TotalPrice = totalPrice,
             CreatedAt = DateTimeOffset.UtcNow
@@ -137,6 +164,14 @@ public class BookingService : StatusGenericHandler, IBookingService
 
         booking.Nurse = nurse;
         return _mapper.Map<BookingDto>(booking);
+    }
+
+    private async Task<bool> IsSelfOrChildAsync(long callerPatientId, long targetPatientId, CancellationToken ct)
+    {
+        if (callerPatientId == targetPatientId) return true;
+
+        var target = await _uow.Patients.GetByIdAsync(targetPatientId, ct);
+        return target is not null && target.ParentId == callerPatientId;
     }
 
     public async Task<List<BookingDto>> ListAsync(int? nurseId = null, CancellationToken ct = default)

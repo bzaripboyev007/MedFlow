@@ -81,6 +81,11 @@ namespace MedFlow.DataLayer.Repository.Persistence.Migrations
                         .HasColumnType("character varying(300)")
                         .HasColumnName("PRESCRIPTION_FILE");
 
+                    b.Property<long?>("PrescriptionId")
+                        .HasPrecision(19)
+                        .HasColumnType("bigint")
+                        .HasColumnName("PRESCRIPTION_ID");
+
                     b.Property<string>("PrescriptionUrl")
                         .HasColumnType("text")
                         .HasColumnName("PRESCRIPTION_URL");
@@ -103,6 +108,8 @@ namespace MedFlow.DataLayer.Repository.Persistence.Migrations
                     b.HasKey("Id");
 
                     b.HasIndex("CreatedAt");
+
+                    b.HasIndex("PrescriptionId");
 
                     b.HasIndex("NurseId", "BookingDate");
 
@@ -850,7 +857,13 @@ namespace MedFlow.DataLayer.Repository.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
+                    b.HasOne("MedFlow.Domain.Entities.Prescription", "Prescription")
+                        .WithMany()
+                        .HasForeignKey("PrescriptionId");
+
                     b.Navigation("Nurse");
+
+                    b.Navigation("Prescription");
                 });
 
             modelBuilder.Entity("MedFlow.Domain.Entities.MedicineIssue", b =>

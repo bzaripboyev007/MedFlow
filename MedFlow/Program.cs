@@ -50,11 +50,26 @@ builder.Services.AddSwaggerGen(options =>
 });
 
 const string FrontendCorsPolicy = "FrontendCors";
+
+// Frontend manzillari sozlamadan o'qiladi (Cors:AllowedOrigins). Production'da Vercel
+// domenini appsettings yoki muhit o'zgaruvchisi orqali qo'shing, masalan:
+//   Cors__AllowedOrigins__0=https://medflow.vercel.app
+// Development'da Vite'ning lokal portlari doim ruxsat etiladi.
+var corsOrigins = (builder.Configuration.GetSection("Cors:AllowedOrigins").Get<string[]>() ?? Array.Empty<string>())
+    .Select(origin => origin.Trim().TrimEnd('/'))
+    .Where(origin => origin.Length > 0)
+    .ToList();
+
+if (builder.Environment.IsDevelopment())
+{
+    corsOrigins.AddRange(new[] { "http://localhost:5173", "http://localhost:5174" });
+}
+
 builder.Services.AddCors(options =>
 {
     options.AddPolicy(FrontendCorsPolicy, policy =>
     {
-        policy.WithOrigins("http://localhost:5173", "http://localhost:5174")
+        policy.WithOrigins(corsOrigins.Distinct(StringComparer.OrdinalIgnoreCase).ToArray())
             .AllowAnyHeader()
             .AllowAnyMethod();
     });
