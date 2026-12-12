@@ -6,14 +6,17 @@ using Minio.DataModel.Args;
 namespace MedFlow.Infrastructure.FileStorage;
 
 /// <summary>
-/// Retsept fayllarini MinIO (S3-mos) obyekt xotirasida saqlaydi. Bucket ochiq (public-read)
-/// qilib qo'yilgan, shuning uchun GetUrl to'g'ridan-to'g'ri doimiy havola qaytaradi.
+/// Retsept fayllarini MinIO (S3-mos) obyekt xotirasida saqlaydi. Bucket yopiq (private) bo'lishi kerak:
+/// fayl faqat qisqa muddatli presigned URL orqali ochiladi, havola esa faqat ruxsati bor
+/// foydalanuvchiga (API'dagi egalik tekshiruvidan keyin) beriladi.
 /// </summary>
 public class MinioFileStorageService : IFileStorageService
 {
+    private const int DefaultPresignedUrlExpirySeconds = 15 * 60;
+
     private readonly IMinioClient _client;
     private readonly string _bucketName;
-    private readonly string _publicBaseUrl;
+    private readonly int _presignedUrlExpirySeconds;
 
     public MinioFileStorageService(IConfiguration configuration)
     {
@@ -23,18 +26,21 @@ public class MinioFileStorageService : IFileStorageService
         var useSsl = bool.Parse(configuration["Minio:UseSsl"] ?? "false");
         _bucketName = configuration["Minio:BucketName"] ?? "medflow-prescriptions";
 
+        // S3 presigned URL muddati 1 soniyadan 7 kungacha bo'lishi mumkin.
+        _presignedUrlExpirySeconds = int.TryParse(configuration["Minio:PresignedUrlExpirySeconds"], out var seconds)
+            ? Math.Clamp(seconds, 1, 7 * 24 * 60 * 60)
+            : DefaultPresignedUrlExpirySeconds;
+
         _client = new MinioClient()
             .WithEndpoint(endpoint)
             .WithCredentials(accessKey, secretKey)
             .WithSSL(useSsl)
             .Build();
-
-        _publicBaseUrl = $"{(useSsl ? "https" : "http")}://{endpoint}/{_bucketName}";
     }
 
     public async Task<string> SaveAsync(Stream content, string fileName, string contentType, CancellationToken ct = default)
     {
-        var extension = Path.GetExtension(fileName);
+        var extension = Path.GetExtension(fileName).ToLowerInvariant();
         var storageKey = $"{Guid.NewGuid():N}{extension}";
 
         await _client.PutObjectAsync(new PutObjectArgs()
@@ -47,5 +53,11 @@ public class MinioFileStorageService : IFileStorageService
         return storageKey;
     }
 
-    public string GetUrl(string storageKey) => $"{_publicBaseUrl}/{storageKey}";
+    public Task<string> GetDownloadUrlAsync(string storageKey, CancellationToken ct = default)
+    {
+        return _client.PresignedGetObjectAsync(new PresignedGetObjectArgs()
+            .WithBucket(_bucketName)
+            .WithObject(storageKey)
+            .WithExpiry(_presignedUrlExpirySeconds));
+    }
 }

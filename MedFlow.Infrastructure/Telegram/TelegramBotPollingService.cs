@@ -87,7 +87,22 @@ public class TelegramBotPollingService : BackgroundService
 
         if (message.Contact is not null)
         {
-            await LinkPhoneAsync(http, chatId, message.Contact, message.From?.Username, ct);
+            // Faqat foydalanuvchining O'Z raqami qabul qilinadi. Telegram'da boshqa odamning
+            // kontaktini ham yuborish mumkin - u holda contact.user_id yuboruvchining id'siga
+            // teng bo'lmaydi (yoki umuman bo'lmaydi). Busiz begona odam istalgan raqamni
+            // (masalan admin raqamini) o'z chatiga ulab, OTP orqali parolni tiklay olardi.
+            if (message.From is null || message.Contact.UserId is null || message.Contact.UserId != message.From.Id)
+            {
+                _logger.LogWarning("Begona kontakt rad etildi (ChatId={ChatId}).", chatId);
+                await SendMessageAsync(
+                    http,
+                    chatId,
+                    "❌ Faqat o'zingizning telefon raqamingizni ulashingiz mumkin. Pastdagi \"📱 Telefon raqamni ulashish\" tugmasini bosing.",
+                    ct);
+                return;
+            }
+
+            await LinkPhoneAsync(http, chatId, message.Contact, message.From.Username, ct);
             return;
         }
 
@@ -248,6 +263,9 @@ public class TelegramBotPollingService : BackgroundService
 
     private sealed class TelegramUser
     {
+        [JsonPropertyName("id")]
+        public long Id { get; set; }
+
         [JsonPropertyName("username")]
         public string? Username { get; set; }
     }
@@ -256,5 +274,9 @@ public class TelegramBotPollingService : BackgroundService
     {
         [JsonPropertyName("phone_number")]
         public string PhoneNumber { get; set; } = null!;
+
+        /// <summary>Kontakt egasining Telegram id'si; begona (telefon kitobidan) kontaktda bo'lmasligi mumkin.</summary>
+        [JsonPropertyName("user_id")]
+        public long? UserId { get; set; }
     }
 }
