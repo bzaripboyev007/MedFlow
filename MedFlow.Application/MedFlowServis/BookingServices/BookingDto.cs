@@ -14,8 +14,7 @@ public class BookingDto
     public string BookingDate { get; set; } = null!;
     public string BookingTime { get; set; } = null!;
     public string? PrescriptionFile { get; set; }
-    /// <summary>Retseptni ko'rish uchun GET /Prescriptions/GetById/{PrescriptionId} - vaqtinchalik havola qaytaradi.</summary>
-    public long? PrescriptionId { get; set; }
+    public string? PrescriptionUrl { get; set; }
     public string Status { get; set; } = null!;
     public decimal TotalPrice { get; set; }
     public DateTimeOffset CreatedAt { get; set; }

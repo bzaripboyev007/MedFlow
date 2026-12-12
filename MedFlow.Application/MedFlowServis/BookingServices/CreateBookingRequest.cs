@@ -22,9 +22,5 @@ public class CreateBookingRequest
     public string BookingTime { get; set; } = null!;
 
     public string? PrescriptionFile { get; set; }
-    /// <summary>
-    /// Avval POST /Prescriptions/Upload/{patientId} orqali yuklangan retsept Id si.
-    /// Faqat tizimga kirgan foydalanuvchi biriktira oladi; bemor faqat o'zining yoki farzandining retseptini.
-    /// </summary>
-    public long? PrescriptionId { get; set; }
+    public string? PrescriptionUrl { get; set; }
 }
