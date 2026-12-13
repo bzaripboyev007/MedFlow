@@ -31,5 +31,7 @@ public class LocalDiskFileStorageService : IFileStorageService
         return storageKey;
     }
 
-    public string GetUrl(string storageKey) => $"{_publicBasePath.TrimEnd('/')}/{storageKey}";
+    /// <summary>Faqat dev uchun: mahalliy diskda vaqtinchalik havola tushunchasi yo'q, oddiy yo'l qaytariladi.</summary>
+    public Task<string> GetDownloadUrlAsync(string storageKey, CancellationToken ct = default)
+        => Task.FromResult($"{_publicBasePath.TrimEnd('/')}/{storageKey}");
 }

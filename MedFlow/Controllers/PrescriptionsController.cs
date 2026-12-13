@@ -1,3 +1,4 @@
+using MedFlow.Application.Common;
 using MedFlow.Application.Common.Permissions;
 using MedFlow.Application.MedFlowServis.PatientServices.Concrete;
 using MedFlow.Application.MedFlowServis.PrescriptionServices;
@@ -22,6 +23,9 @@ public class PrescriptionsController : ApiControllerBase
     }
 
     [HttpPost("{patientId:long}")]
+    // Fayl qoidasidagi chegaradan biroz katta: multipart sarlavhalari ham so'rov hajmiga kiradi.
+    [RequestSizeLimit(PrescriptionFileRules.MaxFileSizeBytes + 1024 * 1024)]
+    [RequestFormLimits(MultipartBodyLengthLimit = PrescriptionFileRules.MaxFileSizeBytes + 1024 * 1024)]
     public async Task<ActionResult<PrescriptionDto>> Upload(long patientId, IFormFile file, CancellationToken ct)
     {
         if (User.IsPatient() && !await _patients.IsSelfOrChildAsync(User.GetLinkedPatientId()!.Value, patientId, ct))

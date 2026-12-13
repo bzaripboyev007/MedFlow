@@ -12,6 +12,7 @@ public static class UserPasswordReset
 {
     public static async Task ApplyAsync(IUnitOfWork uow, IPasswordHasher passwordHasher, User user, string newPassword, CancellationToken ct)
     {
+        // Faqat BCrypt xeshi saqlanadi: parol hech qachon ochiq matnda yozilmaydi.
         user.PasswordHash = passwordHasher.Hash(newPassword);
 
         // Yangi parol bilan darhol kira olsin: noto'g'ri urinishlar tufayli qo'yilgan blok ham olinadi.

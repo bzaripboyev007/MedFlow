@@ -1,3 +1,4 @@
+using MedFlow.Application.Common;
 using MedFlow.Application.Common.Interfaces;
 using MedFlow.Application.Common.Mapping;
 using MedFlow.Domain.Entities;
@@ -25,19 +26,27 @@ public class PrescriptionService : StatusGenericHandler, IPrescriptionService
             return null;
         }
 
-        var storageKey = await _fileStorage.SaveAsync(content, fileName, contentType, ct);
+        // Klient yuborgan contentType'ga ishonilmaydi: tur kengaytma va fayl mazmunidan aniqlanadi.
+        if (!PrescriptionFileRules.TryValidate(content, fileName, out var safeContentType, out var error))
+        {
+            AddError(error!);
+            return null;
+        }
+
+        var storageKey = await _fileStorage.SaveAsync(content, fileName, safeContentType, ct);
 
         var prescription = new Prescription
         {
             PatientId = patientId,
-            FileUrl = _fileStorage.GetUrl(storageKey),
+            // Bazada ochiq havola emas, faqat fayl kaliti saqlanadi.
+            FileUrl = storageKey,
             CreatedAt = DateTimeOffset.UtcNow
         };
 
         await _uow.Prescriptions.AddAsync(prescription, ct);
         await _uow.SaveChangesAsync(ct);
 
-        return EntityProjection<Prescription, PrescriptionDto>.Map(prescription);
+        return await ToDtoAsync(prescription, ct);
     }
 
     public async Task<PrescriptionDto?> GetByIdAsync(long id, CancellationToken ct = default)
@@ -49,16 +58,24 @@ public class PrescriptionService : StatusGenericHandler, IPrescriptionService
             return null;
         }
 
-        return EntityProjection<Prescription, PrescriptionDto>.Map(prescription);
+        return await ToDtoAsync(prescription, ct);
     }
 
     public async Task<List<PrescriptionDto>> ListByPatientAsync(long patientId, CancellationToken ct = default)
     {
-        return await _uow.Prescriptions.Query()
+        // ProjectTo emas: har bir retsept uchun havola alohida (asinxron) yaratiladi.
+        var prescriptions = await _uow.Prescriptions.Query()
             .Where(p => p.PatientId == patientId)
             .OrderByDescending(p => p.CreatedAt)
-            .ProjectTo<PrescriptionDto>()
             .ToListAsync(ct);
+
+        var result = new List<PrescriptionDto>(prescriptions.Count);
+        foreach (var prescription in prescriptions)
+        {
+            result.Add(await ToDtoAsync(prescription, ct));
+        }
+
+        return result;
     }
 
     public async Task<PrescriptionDto?> VerifyAsync(long id, int nurseId, CancellationToken ct = default)
@@ -82,6 +99,20 @@ public class PrescriptionService : StatusGenericHandler, IPrescriptionService
         _uow.Prescriptions.Update(prescription);
         await _uow.SaveChangesAsync(ct);
 
-        return EntityProjection<Prescription, PrescriptionDto>.Map(prescription);
+        return await ToDtoAsync(prescription, ct);
+    }
+
+    /// <summary>
+    /// DTO'dagi FileUrl - bazadagi kalitdan har safar yangidan yaratiladigan qisqa muddatli havola.
+    /// Bu metod faqat controller'dagi egalik (IDOR) tekshiruvidan o'tgan so'rovlarda chaqiriladi.
+    /// </summary>
+    private async Task<PrescriptionDto> ToDtoAsync(Prescription prescription, CancellationToken ct)
+    {
+        var dto = EntityProjection<Prescription, PrescriptionDto>.Map(prescription);
+        var storageKey = PrescriptionFileRules.ToStorageKey(prescription.FileUrl);
+        dto.FileUrl = storageKey.Length == 0
+            ? string.Empty
+            : await _fileStorage.GetDownloadUrlAsync(storageKey, ct);
+        return dto;
     }
 }
