@@ -15,11 +15,11 @@ public class NurseAvailabilityService : INurseAvailabilityService
         _uow = uow;
     }
 
-    public async Task<bool> IsAvailableForAllAsync(int nurseId, IEnumerable<DateTimeOffset> times, CancellationToken ct = default)
+    public async Task<bool> IsAvailableForAllAsync(int nurseId, IEnumerable<DateTimeOffset> times, CancellationToken ct = default, long? excludeCourseId = null)
     {
         var duration = TimeSpan.FromMinutes(SchedulingConstants.DefaultSessionDurationMinutes);
 
-        var busyStarts = await GetBusyStartsAsync(nurseId, ct);
+        var busyStarts = await GetBusyStartsAsync(nurseId, ct, excludeCourseId: excludeCourseId);
 
         foreach (var time in times)
         {
@@ -65,14 +65,20 @@ public class NurseAvailabilityService : INurseAvailabilityService
         int nurseId,
         CancellationToken ct,
         DateTimeOffset? dayStart = null,
-        DateTimeOffset? dayEnd = null)
+        DateTimeOffset? dayEnd = null,
+        long? excludeCourseId = null)
     {
         var sessionsQuery = _uow.Sessions.Query()
             .Where(s => s.NurseId == nurseId
                         && (s.Status == SessionStatus.Pending || s.Status == SessionStatus.Arrived || s.Status == SessionStatus.InProgress));
 
+        if (excludeCourseId is { } excluded)
+        {
+            sessionsQuery = sessionsQuery.Where(s => s.CourseId != excluded);
+        }
+
         var bookingsQuery = _uow.Bookings.Query()
-            .Where(b => b.NurseId == nurseId && BookingConstants.ActiveStatuses.Contains(b.Status));
+            .Where(b => b.NurseId == nurseId && !b.IsDeleted && StatusIdConst.ActiveBookingStatuses.Contains(b.StatusId));
 
         if (dayStart is { } from && dayEnd is { } to)
         {

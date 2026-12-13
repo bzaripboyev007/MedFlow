@@ -1,4 +1,3 @@
-using AutoMapper;
 using MedFlow.Application.MedFlowServis.AuthServices.Concrete;
 using MedFlow.Application.MedFlowServis.BookingServices.Concrete;
 using MedFlow.Application.MedFlowServis.CourseServices.Concrete;
@@ -12,6 +11,7 @@ using MedFlow.Application.MedFlowServis.PaymentServices.Concrete;
 using MedFlow.Application.MedFlowServis.PharmacyServices.Concrete;
 using MedFlow.Application.MedFlowServis.PrescriptionServices.Concrete;
 using MedFlow.Application.MedFlowServis.ServiceTypeServices.Concrete;
+using MedFlow.Application.MedFlowServis.EnumStatusServices.Concrete;
 using MedFlow.Application.MedFlowServis.SessionServices.Concrete;
 using MedFlow.Application.MedFlowServis.WalletServices.Concrete;
 using Microsoft.Extensions.DependencyInjection;
@@ -32,13 +32,13 @@ public static class DependencyInjection
         services.AddScoped<IPharmacyService, PharmacyService>();
         services.AddScoped<IWalletService, WalletService>();
         services.AddScoped<IServiceTypeService, ServiceTypeService>();
+        services.AddScoped<IEnumStatusService, EnumStatusService>();
         services.AddScoped<IPaymentService, PaymentService>();
         services.AddScoped<IAuthService, AuthService>();
         services.AddScoped<IOtpService, OtpService>();
         services.AddScoped<IBookingService, BookingService>();
         services.AddScoped<IDashboardService, DashboardService>();
 
-        services.AddAutoMapper(typeof(DependencyInjection).Assembly);
 
         return services;
     }

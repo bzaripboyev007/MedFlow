@@ -31,7 +31,8 @@ public class DashboardService : StatusGenericHandler, IDashboardService
             .ToList();
 
         var counts = await _uow.Bookings.Query()
-            .Where(b => days.Contains(b.BookingDate) && b.Status != BookingConstants.StatusCancelled)
+            .Where(b => days.Contains(b.BookingDate)
+                        && b.StatusId != StatusIdConst.CANCELED)
             .GroupBy(b => b.BookingDate)
             .Select(g => new { Date = g.Key, Count = g.Count() })
             .ToDictionaryAsync(x => x.Date, x => x.Count, ct);
@@ -46,7 +47,7 @@ public class DashboardService : StatusGenericHandler, IDashboardService
     {
         if (string.IsNullOrWhiteSpace(date))
         {
-            day = DateOnly.FromDateTime(DateTime.Now);
+            day = ClinicClock.Today;
             return true;
         }
 
@@ -68,7 +69,9 @@ public class DashboardService : StatusGenericHandler, IDashboardService
 
         // BOOKING_DATE matn ko'rinishida ("yyyy-MM-dd") saqlanadi.
         var dayText = day.ToString(DateFormat, CultureInfo.InvariantCulture);
-        var dayBookings = _uow.Bookings.Query().Where(b => b.BookingDate == dayText);
+        // Admin o'chirgan bronlar ham hisobot uchun sanoqqa kiradi (faqat bemordan yashirilgan)
+        var dayBookings = _uow.Bookings.Query()
+            .Where(b => b.BookingDate == dayText);
 
         return new DashboardSummaryDto
         {
@@ -80,7 +83,7 @@ public class DashboardService : StatusGenericHandler, IDashboardService
             LowStockCount = await _uow.Medicines.Query().CountAsync(m => m.StockQty <= m.MinStockLevel, ct),
             // Bookings/Revenue bilan bir xil: bekor qilingan bron tushum emas.
             TodayRevenue = await dayBookings
-                .Where(b => b.Status != BookingConstants.StatusCancelled)
+                .Where(b => b.StatusId != StatusIdConst.CANCELED)
                 .SumAsync(b => b.TotalPrice, ct)
         };
     }

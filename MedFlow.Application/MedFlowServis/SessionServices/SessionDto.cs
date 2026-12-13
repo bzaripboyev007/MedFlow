@@ -1,10 +1,16 @@
+using MedFlow.Application.Common.Mapping;
+using MedFlow.Domain.Entities;
 using MedFlow.Domain.Enums;
 
 namespace MedFlow.Application.MedFlowServis.SessionServices;
 
-public class SessionDto
+/// <summary>
+/// Seans. Maydonlar <see cref="Session"/> modelidan olinadi:
+/// nomi bir xillari avtomatik, farqlilari <see cref="SessionDtoConfig"/> da.
+/// </summary>
+public class SessionDto : BaseListDto<long>, ILinkToEntity<Session>
 {
-    public long Id { get; set; }
+    // Id - BaseListDto'da.
     public long CourseId { get; set; }
     public int SeqNo { get; set; }
     public DateTimeOffset ScheduledAt { get; set; }

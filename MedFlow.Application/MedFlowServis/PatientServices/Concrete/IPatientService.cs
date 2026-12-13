@@ -16,4 +16,7 @@ public interface IPatientService : IStatusGeneric
 
     /// <summary>Resurs darajasidagi RBAC uchun: targetPatientId - callerPatientId'ning o'zimi yoki farzandimi.</summary>
     Task<bool> IsSelfOrChildAsync(long callerPatientId, long targetPatientId, CancellationToken ct = default);
+
+    /// <summary>Hamshira shu bemorga biriktirilganmi (bemorning birorta kursida asosiy hamshira yoki seans hamshirasi).</summary>
+    Task<bool> IsAssignedNurseAsync(int nurseId, long patientId, CancellationToken ct = default);
 }

@@ -121,7 +121,7 @@ public class OtpService : StatusGenericHandler, IOtpService
     public async Task<bool> IsRecentlyVerifiedAsync(string phoneNumber, CancellationToken ct = default)
     {
         var phoneForms = PhoneNumberNormalizer.StorageForms(phoneNumber);
-        var cutoff = DateTimeOffset.UtcNow.AddMinutes(-AuthConstants.OtpExpiryMinutes);
+        var cutoff = DateTimeOffset.UtcNow.AddMinutes(-AuthConstants.OtpVerificationValidMinutes);
 
         return await _uow.OtpCodes.Query()
             .AnyAsync(o => phoneForms.Contains(o.PhoneNumber) && o.IsUsed && o.VerifiedAt != null && o.VerifiedAt > cutoff, ct);

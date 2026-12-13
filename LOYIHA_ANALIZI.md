@@ -10,7 +10,7 @@
 | Parametr | Qiymat |
 |----------|--------|
 | **Loyiha nomi** | MedFlow Backend |
-| **Texnologiya** | .NET 6.0, C# |
+| **Texnologiya** | .NET 8.0, C# |
 | **Arxitektura** | Monolit, qatlamli (Layered) arxitektura + Repository Pattern |
 | **Konteyner** | Yo'q (Dockerfile/docker-compose topilmadi) |
 | **Ma'lumotlar bazasi** | PostgreSQL (yagona) |
@@ -74,7 +74,7 @@ MedFlow bitta solution ichida qatlam bo'yicha ajratilgan:
 ```
 MedFlow.Application/MedFlowServis/<Domen>Services/
 ├── <Entity>Dto.cs, Create<X>Request.cs, ...   # DTO/request — bitta klass = bitta fayl
-├── <Entity>DtoConfig.cs                        # AutoMapper Profile (entity -> DTO)
+(DTO mapping: `Common/Mapping/DtoMappings.cs` dagi `ToDto()` kengaytma metodlari)
 └── Concrete/
     ├── I<Domen>Service.cs
     └── <Domen>Service.cs                       # StatusGenericHandler'dan meros
@@ -85,7 +85,7 @@ MedFlow.Application/MedFlowServis/<Domen>Services/
 1. **Repository Pattern** — har entity uchun ingichka (thin) interfeys+implementatsiya, generic `IRepository<T>` emas
 2. **Unit of Work** — `IUnitOfWork` orqali barcha repository'lar bitta joydan
 3. **Dependency Injection** — har qatlam o'z `DependencyInjection.cs`iga ega (`AddApplication`, `AddDataLayerRepository`, `AddInfrastructure`)
-4. **DTO Pattern** + **AutoMapper Profile** — qo'lda `ToDto()` yo'q
+4. **DTO Pattern** + markazlashgan `DtoMappings` (`ToDto()` kengaytmalari, AutoMapper ishlatilmaydi)
 5. **StatusGeneric** — exception tashlash o'rniga `AddError`/`IsValid` natija qaytarish
 
 ---
@@ -262,7 +262,7 @@ Git repozitoriysi hali ishga tushirilmagan (`.git` topilmadi) — branch/commit 
 2. **StatusGeneric** — exception-asoslangan boshqaruv oqimisiz, oldindan bashorat qilinadigan xatolik natijalari
 3. **Permission-kod avtorizatsiya** — deklarativ, markazlashgan (`RolePermissions` bitta joyda)
 4. **Konsistent servis/DTO konvensiyasi** — barcha 12 ta servis bir xil papka shakli va nomlashga amal qiladi
-5. **AutoMapper Profile'lar** — entity→DTO mapping markazlashgan, qo'lda `ToDto()` takrorlanmaydi
+5. **DtoMappings** — entity→DTO mapping bitta faylda markazlashgan (AutoMapper zaifligi sababli olib tashlangan)
 6. **Schema-per-domen DB tuzilishi** — jadval egaligini aniq ko'rsatadi
 7. **Real object storage (MinIO)** — fayl saqlashda disk-lock/scaling muammolaridan xoli
 

@@ -1,13 +1,13 @@
-using AutoMapper;
+using MedFlow.Application.Common.Mapping;
 using MedFlow.Domain.Entities;
 
 namespace MedFlow.Application.MedFlowServis.SessionServices;
 
-public class MedicineIssueDtoConfig : Profile
+/// <summary>MedicineIssueDto uchun mapping sozlamasi. ForMember'da yozilmagan maydonlar nomi bo'yicha avtomatik.</summary>
+public class MedicineIssueDtoConfig : PerDtoConfig<MedicineIssueDto, MedicineIssue>
 {
-    public MedicineIssueDtoConfig()
-    {
-        CreateMap<MedicineIssue, MedicineIssueDto>()
-            .ForMember(x => x.MedicineName, x => x.MapFrom(ent => ent.Medicine.Name));
-    }
+    public override Action<IMappingExpression<MedicineIssue, MedicineIssueDto>> AlterReadMapping =>
+        cfg => cfg
+            .ForMember(x => x.MedicineName, x => x.MapFrom(ent => ent.Medicine != null ? ent.Medicine.Name : ""))
+        ;
 }

@@ -1,7 +1,7 @@
 using System.Globalization;
-using AutoMapper;
 using MedFlow.Application.Common;
 using MedFlow.Application.Common.Interfaces;
+using MedFlow.Application.Common.Mapping;
 using MedFlow.Application.MedFlowServis.NurseAvailabilityServices.Concrete;
 using MedFlow.Domain.Entities;
 using Microsoft.EntityFrameworkCore;
@@ -13,13 +13,11 @@ public class BookingService : StatusGenericHandler, IBookingService
 {
     private readonly IUnitOfWork _uow;
     private readonly INurseAvailabilityService _availability;
-    private readonly IMapper _mapper;
 
-    public BookingService(IUnitOfWork uow, INurseAvailabilityService availability, IMapper mapper)
+    public BookingService(IUnitOfWork uow, INurseAvailabilityService availability)
     {
         _uow = uow;
         _availability = availability;
-        _mapper = mapper;
     }
 
     public async Task<BookingDto?> CreateAsync(CreateBookingRequest request, CancellationToken ct = default)
@@ -87,6 +85,14 @@ public class BookingService : StatusGenericHandler, IBookingService
             return null;
         }
 
+        // Bron vaqti mahalliy "devor soati" sifatida saqlanadi (ClinicClock).
+        var slot = new DateTimeOffset(bookingDate.ToDateTime(bookingTime), TimeSpan.Zero);
+        if (slot <= ClinicClock.Now)
+        {
+            AddError("O'tib ketgan vaqtga bron qilib bo'lmaydi. Kelgusi vaqtni tanlang.");
+            return null;
+        }
+
         var nurse = await _uow.Nurses.GetByIdAsync(request.NurseId, ct);
         if (nurse is null)
         {
@@ -102,7 +108,6 @@ public class BookingService : StatusGenericHandler, IBookingService
 
         // Bron yaratishdan oldin hamshira shu vaqtda bo'sh ekaniga ishonch hosil qilamiz:
         // mavjud seanslar (kurslar) va boshqa bronlar hisobga olinadi (X-8).
-        var slot = new DateTimeOffset(bookingDate.ToDateTime(bookingTime), TimeSpan.Zero);
         if (!await _availability.IsAvailableForAllAsync(nurse.Id, new[] { slot }, ct))
         {
             AddError("Tanlangan hamshira bu vaqtda band. Boshqa vaqtni tanlang.");
@@ -127,32 +132,68 @@ public class BookingService : StatusGenericHandler, IBookingService
             BookingTime = bookingTime.ToString("HH:mm", CultureInfo.InvariantCulture),
             PrescriptionFile = string.IsNullOrWhiteSpace(request.PrescriptionFile) ? null : request.PrescriptionFile.Trim(),
             PrescriptionUrl = string.IsNullOrWhiteSpace(request.PrescriptionUrl) ? null : request.PrescriptionUrl,
-            Status = BookingConstants.StatusNew,
+            StatusId = StatusIdConst.CREATED,
             TotalPrice = totalPrice,
             CreatedAt = DateTimeOffset.UtcNow
         };
 
-        await _uow.Bookings.AddAsync(booking, ct);
-        await _uow.SaveChangesAsync(ct);
+        // Tartib: bron avval CREATED bilan yoziladi, saqlanib bo'lgach EXECUTING'ga o'tadi.
+        // Ikkala qadam bitta tranzaksiyada - yarim holat (faqat CREATED) qolib ketmaydi.
+        await _uow.ExecuteInTransactionAsync(async () =>
+        {
+            await _uow.Bookings.AddAsync(booking, ct);
+            await _uow.SaveChangesAsync(ct);
+
+            booking.StatusId = StatusIdConst.EXECUTING;
+            return await _uow.SaveChangesAsync(ct);
+        }, ct);
 
         booking.Nurse = nurse;
-        return _mapper.Map<BookingDto>(booking);
+        booking.Status = (await _uow.EnumStatuses.GetByIdAsync(booking.StatusId, ct))!;
+        return EntityProjection<Booking, BookingDto>.Map(booking);
     }
 
     public async Task<List<BookingDto>> ListAsync(int? nurseId = null, CancellationToken ct = default)
     {
-        var query = _uow.Bookings.Query().Include(b => b.Nurse).AsQueryable();
+        var query = _uow.Bookings.Query().Where(b => !b.IsDeleted);
 
         if (nurseId is { } id)
         {
             query = query.Where(b => b.NurseId == id);
         }
 
-        var bookings = await query
+        return await query
             .OrderByDescending(b => b.CreatedAt)
+            .ProjectTo<BookingDto>()
             .ToListAsync(ct);
+    }
 
-        return _mapper.Map<List<BookingDto>>(bookings);
+    public async Task<List<GetListBronDto>> GetListBronAsync(long userId, bool includeAll = false, CancellationToken ct = default)
+    {
+        var query = _uow.Bookings.Query().Where(b => !b.IsDeleted);
+
+        if (!includeAll)
+        {
+            var userPhone = await _uow.Users.Query()
+                .Where(u => u.Id == userId)
+                .Select(u => u.PhoneNumber)
+                .FirstOrDefaultAsync(ct);
+
+            if (string.IsNullOrWhiteSpace(userPhone))
+            {
+                return new List<GetListBronDto>();
+            }
+
+            // Bronda bemor bilan bog'lovchi ustun yo'q - telefon raqami bo'yicha topamiz.
+            // Bron formasiga raqam turlicha yozilgan bo'lishi mumkin: "+998..." va "998..." ikkalasi ham.
+            var phoneForms = PhoneNumberNormalizer.StorageForms(userPhone).Append(userPhone.Trim()).Distinct().ToArray();
+            query = query.Where(b => phoneForms.Contains(b.Phone));
+        }
+
+        return await query
+            .OrderByDescending(b => b.CreatedAt)
+            .ProjectTo<GetListBronDto>()
+            .ToListAsync(ct);
     }
 
     public async Task<BookingRevenueDto?> GetRevenueAsync(string? date, CancellationToken ct = default)
@@ -160,7 +201,7 @@ public class BookingService : StatusGenericHandler, IBookingService
         DateOnly day;
         if (string.IsNullOrWhiteSpace(date))
         {
-            day = DateOnly.FromDateTime(DateTime.Now);
+            day = ClinicClock.Today;
         }
         else if (!DateOnly.TryParseExact(date.Trim(), "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out day))
         {
@@ -172,7 +213,9 @@ public class BookingService : StatusGenericHandler, IBookingService
         var dayText = day.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
 
         var bookings = await _uow.Bookings.Query()
-            .Where(b => b.BookingDate == dayText && b.Status != BookingConstants.StatusCancelled)
+            // Admin o'chirgan bronlar ham hisobotga kiradi (IsDeleted filtrlanmaydi)
+            .Where(b => b.BookingDate == dayText
+                        && b.StatusId != StatusIdConst.CANCELED)
             .OrderBy(b => b.BookingTime)
             .ThenBy(b => b.Id)
             .Select(b => new BookingRevenueItemDto
@@ -203,7 +246,8 @@ public class BookingService : StatusGenericHandler, IBookingService
     {
         var booking = await _uow.Bookings.Query()
             .Include(b => b.Nurse)
-            .FirstOrDefaultAsync(b => b.Id == id, ct);
+            .Include(b => b.Status)
+            .FirstOrDefaultAsync(b => b.Id == id && !b.IsDeleted, ct);
 
         if (booking is null)
         {
@@ -211,22 +255,45 @@ public class BookingService : StatusGenericHandler, IBookingService
             return null;
         }
 
-        return _mapper.Map<BookingDto>(booking);
+        return EntityProjection<Booking, BookingDto>.Map(booking);
     }
 
-    public async Task<BookingDto?> UpdateStatusAsync(long id, string status, CancellationToken ct = default)
+    public async Task<BookingDto?> DeleteAsync(long id, CancellationToken ct = default)
     {
-        var newStatus = status?.Trim() ?? string.Empty;
+        var booking = await _uow.Bookings.Query()
+            .Include(b => b.Nurse)
+            .Include(b => b.Status)
+            .FirstOrDefaultAsync(b => b.Id == id && !b.IsDeleted, ct);
 
-        if (!BookingConstants.AllowedStatuses.Contains(newStatus))
+        if (booking is null)
         {
-            AddError($"'{newStatus}' holati noto'g'ri. Ruxsat etilganlar: {string.Join(", ", BookingConstants.AllowedStatuses)}.");
+            AddError($"{nameof(Booking)} (Id={id}) topilmadi yoki allaqachon o'chirilgan.");
+            return null;
+        }
+
+        // Jismonan o'chirmaymiz va statusga tegmaymiz - bron faqat bemor/hamshiradan yashiriladi,
+        // dashboard va tushum hisobotida asl holati bilan qoladi
+        booking.IsDeleted = true;
+        booking.DeletedAt = DateTimeOffset.UtcNow;
+        _uow.Bookings.Update(booking);
+        await _uow.SaveChangesAsync(ct);
+
+        return EntityProjection<Booking, BookingDto>.Map(booking);
+    }
+
+    public async Task<BookingDto?> UpdateStatusAsync(long id, int? statusId, CancellationToken ct = default)
+    {
+        if (statusId is not { } newStatus || !StatusIdConst.AllowedBookingStatuses.Contains(newStatus))
+        {
+            var allowed = string.Join(", ", StatusIdConst.AllowedBookingStatuses);
+            AddError($"Holat noto'g'ri. Ruxsat etilganlar: {allowed}.");
             return null;
         }
 
         var booking = await _uow.Bookings.Query()
             .Include(b => b.Nurse)
-            .FirstOrDefaultAsync(b => b.Id == id, ct);
+            .Include(b => b.Status)
+            .FirstOrDefaultAsync(b => b.Id == id && !b.IsDeleted, ct);
 
         if (booking is null)
         {
@@ -234,10 +301,11 @@ public class BookingService : StatusGenericHandler, IBookingService
             return null;
         }
 
-        booking.Status = newStatus;
+        booking.StatusId = newStatus;
+        booking.Status = (await _uow.EnumStatuses.GetByIdAsync(newStatus, ct))!;
         _uow.Bookings.Update(booking);
         await _uow.SaveChangesAsync(ct);
 
-        return _mapper.Map<BookingDto>(booking);
+        return EntityProjection<Booking, BookingDto>.Map(booking);
     }
 }

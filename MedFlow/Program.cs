@@ -3,6 +3,7 @@ using System.Text;
 using System.Text.Json.Serialization;
 using MedFlow.Application;
 using MedFlow.Application.Common.Permissions;
+using MedFlow.Auth;
 using MedFlow.BackgroundServices;
 using MedFlow.DataLayer.Repository;
 using MedFlow.Infrastructure;
@@ -54,8 +55,21 @@ builder.Services.AddCors(options =>
 {
     options.AddPolicy(FrontendCorsPolicy, policy =>
     {
-        policy.WithOrigins("http://localhost:5173", "http://localhost:5174")
-            .AllowAnyHeader()
+        if (builder.Environment.IsDevelopment())
+        {
+            // Vite band port bo'lsa keyingisini oladi (5173 → 5174 → 5175 ...),
+            // shuning uchun development'da istalgan localhost portiga ruxsat beramiz.
+            policy.SetIsOriginAllowed(origin =>
+                Uri.TryCreate(origin, UriKind.Absolute, out var uri) && uri.IsLoopback);
+        }
+        else
+        {
+            policy.WithOrigins(
+                builder.Configuration.GetSection("Cors:Origins").Get<string[]>()
+                ?? new[] { "http://localhost:5173" });
+        }
+
+        policy.AllowAnyHeader()
             .AllowAnyMethod();
     });
 });
@@ -71,6 +85,7 @@ builder.Services.AddDataLayerRepository(builder.Configuration);
 builder.Services.AddInfrastructure(builder.Configuration);
 builder.Services.AddApplication();
 builder.Services.AddHostedService<MissedSessionSweepService>();
+builder.Services.AddMedFlowRateLimiting();
 
 var jwtSigningKey = builder.Configuration["Jwt:SigningKey"]
     ?? throw new InvalidOperationException("Jwt:SigningKey topilmadi.");
@@ -117,12 +132,20 @@ if (app.Environment.IsDevelopment())
 
 app.UseMiddleware<ExceptionHandlingMiddleware>();
 
-app.UseHttpsRedirection();
+// Development'da frontend http://localhost:5000 ga murojaat qiladi. Yo'naltirish
+// bo'lsa, so'rov https://localhost:7270 ga ketadi va brauzer CORS preflight'ni
+// rad etadi. Shuning uchun HTTPS'ga yo'naltirish faqat production'da yoqiladi.
+if (!app.Environment.IsDevelopment())
+{
+    app.UseHttpsRedirection();
+}
 
 app.UseCors(FrontendCorsPolicy);
 
 app.UseAuthentication();
 app.UseAuthorization();
+
+app.UseRateLimiter();
 
 app.MapControllers();
 

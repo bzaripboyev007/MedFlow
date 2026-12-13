@@ -1,6 +1,6 @@
-using AutoMapper;
 using MedFlow.Application.Common;
 using MedFlow.Application.Common.Interfaces;
+using MedFlow.Application.Common.Mapping;
 using MedFlow.Domain.Entities;
 using Microsoft.EntityFrameworkCore;
 using StatusGeneric;
@@ -10,12 +10,10 @@ namespace MedFlow.Application.MedFlowServis.PharmacyServices.Concrete;
 public class PharmacyService : StatusGenericHandler, IPharmacyService
 {
     private readonly IUnitOfWork _uow;
-    private readonly IMapper _mapper;
 
-    public PharmacyService(IUnitOfWork uow, IMapper mapper)
+    public PharmacyService(IUnitOfWork uow)
     {
         _uow = uow;
-        _mapper = mapper;
     }
 
     public async Task<MedicineDto?> CreateAsync(CreateMedicineRequest request, CancellationToken ct = default)
@@ -33,7 +31,7 @@ public class PharmacyService : StatusGenericHandler, IPharmacyService
         await _uow.Medicines.AddAsync(medicine, ct);
         await _uow.SaveChangesAsync(ct);
 
-        return _mapper.Map<MedicineDto>(medicine);
+        return EntityProjection<Medicine, MedicineDto>.Map(medicine);
     }
 
     public async Task<MedicineDto?> GetByIdAsync(int id, CancellationToken ct = default)
@@ -45,13 +43,15 @@ public class PharmacyService : StatusGenericHandler, IPharmacyService
             return null;
         }
 
-        return _mapper.Map<MedicineDto>(medicine);
+        return EntityProjection<Medicine, MedicineDto>.Map(medicine);
     }
 
     public async Task<List<MedicineDto>> ListAsync(CancellationToken ct = default)
     {
-        var medicines = await _uow.Medicines.Query().OrderBy(m => m.Name).ToListAsync(ct);
-        return _mapper.Map<List<MedicineDto>>(medicines);
+        return await _uow.Medicines.Query()
+            .OrderBy(m => m.Name)
+            .ProjectTo<MedicineDto>()
+            .ToListAsync(ct);
     }
 
     public async Task<MedicineDto?> UpdateAsync(int id, UpdateMedicineRequest request, CancellationToken ct = default)
@@ -72,7 +72,7 @@ public class PharmacyService : StatusGenericHandler, IPharmacyService
         _uow.Medicines.Update(medicine);
         await _uow.SaveChangesAsync(ct);
 
-        return _mapper.Map<MedicineDto>(medicine);
+        return EntityProjection<Medicine, MedicineDto>.Map(medicine);
     }
 
     public async Task<MedicineDto?> StockInAsync(int id, int quantity, CancellationToken ct = default)
@@ -95,18 +95,17 @@ public class PharmacyService : StatusGenericHandler, IPharmacyService
         _uow.Medicines.Update(medicine);
         await _uow.SaveChangesAsync(ct);
 
-        return _mapper.Map<MedicineDto>(medicine);
+        return EntityProjection<Medicine, MedicineDto>.Map(medicine);
     }
 
     public async Task<List<MedicineDto>> GetAlertsAsync(CancellationToken ct = default)
     {
-        var expiryThreshold = DateTime.UtcNow.Date.AddDays(SchedulingConstants.ExpirySoonThresholdDays);
+        var expiryThreshold = MedicineDtoConfig.ExpirySoonThreshold;
 
-        var medicines = await _uow.Medicines.Query()
+        return await _uow.Medicines.Query()
             .Where(m => m.StockQty <= m.MinStockLevel || m.ExpiryDate <= expiryThreshold)
             .OrderBy(m => m.Name)
+            .ProjectTo<MedicineDto>()
             .ToListAsync(ct);
-
-        return _mapper.Map<List<MedicineDto>>(medicines);
     }
 }

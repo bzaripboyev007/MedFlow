@@ -1,6 +1,6 @@
-using AutoMapper;
 using MedFlow.Application.Common;
 using MedFlow.Application.Common.Interfaces;
+using MedFlow.Application.Common.Mapping;
 using MedFlow.Domain.Entities;
 using MedFlow.Domain.Enums;
 using Microsoft.EntityFrameworkCore;
@@ -11,12 +11,10 @@ namespace MedFlow.Application.MedFlowServis.PaymentServices.Concrete;
 public class PaymentService : StatusGenericHandler, IPaymentService
 {
     private readonly IUnitOfWork _uow;
-    private readonly IMapper _mapper;
 
-    public PaymentService(IUnitOfWork uow, IMapper mapper)
+    public PaymentService(IUnitOfWork uow)
     {
         _uow = uow;
-        _mapper = mapper;
     }
 
     public async Task<PaymentDto?> CreateForCourseAsync(long courseId, PaymentMethod method, CancellationToken ct = default)
@@ -31,9 +29,12 @@ public class PaymentService : StatusGenericHandler, IPaymentService
             return null;
         }
 
-        if (course.Status != CourseStatus.Done)
+        // Bekor qilingan kursda ham bajarilgan seanslar va berilgan dorilar uchun haq olinadi.
+        var billable = course.Status == CourseStatus.Done
+                       || (course.Status == CourseStatus.Cancelled && course.CompletedSessions > 0);
+        if (!billable)
         {
-            AddError("Kurs hali yakunlanmagan - to'lov faqat kurs 'Done' bo'lgach yaratiladi.");
+            AddError("Kurs hali yakunlanmagan - to'lov faqat kurs 'Done' bo'lgach (yoki bajarilgan seansi bor bekor qilingan kurs uchun) yaratiladi.");
             return null;
         }
 
@@ -68,7 +69,7 @@ public class PaymentService : StatusGenericHandler, IPaymentService
         await _uow.Payments.AddAsync(payment, ct);
         await _uow.SaveChangesAsync(ct);
 
-        return _mapper.Map<PaymentDto>(payment);
+        return EntityProjection<Payment, PaymentDto>.Map(payment);
     }
 
     public async Task<PaymentDto?> GetByCourseAsync(long courseId, CancellationToken ct = default)
@@ -80,16 +81,15 @@ public class PaymentService : StatusGenericHandler, IPaymentService
             return null;
         }
 
-        return _mapper.Map<PaymentDto>(payment);
+        return EntityProjection<Payment, PaymentDto>.Map(payment);
     }
 
     public async Task<List<PaymentDto>> ListByPatientAsync(long patientId, CancellationToken ct = default)
     {
-        var payments = await _uow.Payments.Query()
+        return await _uow.Payments.Query()
             .Where(p => p.PatientId == patientId)
             .OrderByDescending(p => p.PaidAt)
+            .ProjectTo<PaymentDto>()
             .ToListAsync(ct);
-
-        return _mapper.Map<List<PaymentDto>>(payments);
     }
 }

@@ -1,5 +1,5 @@
-using AutoMapper;
 using MedFlow.Application.Common.Interfaces;
+using MedFlow.Application.Common.Mapping;
 using MedFlow.Domain.Entities;
 using Microsoft.EntityFrameworkCore;
 using StatusGeneric;
@@ -9,12 +9,10 @@ namespace MedFlow.Application.MedFlowServis.ServiceTypeServices.Concrete;
 public class ServiceTypeService : StatusGenericHandler, IServiceTypeService
 {
     private readonly IUnitOfWork _uow;
-    private readonly IMapper _mapper;
 
-    public ServiceTypeService(IUnitOfWork uow, IMapper mapper)
+    public ServiceTypeService(IUnitOfWork uow)
     {
         _uow = uow;
-        _mapper = mapper;
     }
 
     public async Task<ServiceTypeDto?> CreateAsync(CreateServiceTypeRequest request, CancellationToken ct = default)
@@ -29,7 +27,7 @@ public class ServiceTypeService : StatusGenericHandler, IServiceTypeService
         await _uow.ServiceTypes.AddAsync(serviceType, ct);
         await _uow.SaveChangesAsync(ct);
 
-        return _mapper.Map<ServiceTypeDto>(serviceType);
+        return EntityProjection<ServiceType, ServiceTypeDto>.Map(serviceType);
     }
 
     public async Task<ServiceTypeDto?> GetByIdAsync(int id, CancellationToken ct = default)
@@ -41,12 +39,14 @@ public class ServiceTypeService : StatusGenericHandler, IServiceTypeService
             return null;
         }
 
-        return _mapper.Map<ServiceTypeDto>(serviceType);
+        return EntityProjection<ServiceType, ServiceTypeDto>.Map(serviceType);
     }
 
     public async Task<List<ServiceTypeDto>> ListAsync(CancellationToken ct = default)
     {
-        var serviceTypes = await _uow.ServiceTypes.Query().OrderBy(s => s.Name).ToListAsync(ct);
-        return _mapper.Map<List<ServiceTypeDto>>(serviceTypes);
+        return await _uow.ServiceTypes.Query()
+            .OrderBy(s => s.Name)
+            .ProjectTo<ServiceTypeDto>()
+            .ToListAsync(ct);
     }
 }

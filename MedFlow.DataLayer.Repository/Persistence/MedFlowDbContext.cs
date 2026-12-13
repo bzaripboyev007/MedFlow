@@ -24,6 +24,7 @@ public class MedFlowDbContext : DbContext
     public DbSet<TelegramLink> TelegramLinks => Set<TelegramLink>();
     public DbSet<OtpCode> OtpCodes => Set<OtpCode>();
     public DbSet<Booking> Bookings => Set<Booking>();
+    public DbSet<EnumStatus> EnumStatuses => Set<EnumStatus>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

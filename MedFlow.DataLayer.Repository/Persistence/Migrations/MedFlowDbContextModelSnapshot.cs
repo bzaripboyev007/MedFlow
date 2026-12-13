@@ -17,7 +17,7 @@ namespace MedFlow.DataLayer.Repository.Persistence.Migrations
         {
 #pragma warning disable 612, 618
             modelBuilder
-                .HasAnnotation("ProductVersion", "7.0.20")
+                .HasAnnotation("ProductVersion", "8.0.11")
                 .HasAnnotation("Relational:MaxIdentifierLength", 63);
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
@@ -51,10 +51,18 @@ namespace MedFlow.DataLayer.Repository.Persistence.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("CREATED_AT");
 
+                    b.Property<DateTimeOffset?>("DeletedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("DELETED_AT");
+
                     b.Property<string>("FullName")
                         .HasMaxLength(200)
                         .HasColumnType("character varying(200)")
                         .HasColumnName("FULL_NAME");
+
+                    b.Property<bool>("IsDeleted")
+                        .HasColumnType("boolean")
+                        .HasColumnName("IS_DELETED");
 
                     b.Property<string>("Landmark")
                         .HasMaxLength(300)
@@ -90,10 +98,9 @@ namespace MedFlow.DataLayer.Repository.Persistence.Migrations
                         .HasColumnType("character varying(20)")
                         .HasColumnName("SERVICE_TYPE");
 
-                    b.Property<string>("Status")
-                        .HasMaxLength(30)
-                        .HasColumnType("character varying(30)")
-                        .HasColumnName("STATUS");
+                    b.Property<int>("StatusId")
+                        .HasColumnType("integer")
+                        .HasColumnName("STATUS_ID");
 
                     b.Property<decimal>("TotalPrice")
                         .HasPrecision(18, 2)
@@ -104,9 +111,112 @@ namespace MedFlow.DataLayer.Repository.Persistence.Migrations
 
                     b.HasIndex("CreatedAt");
 
+                    b.HasIndex("StatusId");
+
                     b.HasIndex("NurseId", "BookingDate");
 
                     b.ToTable("BOOKINGS", "CLINIC");
+                });
+
+            modelBuilder.Entity("MedFlow.Domain.Entities.EnumStatus", b =>
+                {
+                    b.Property<int>("Id")
+                        .HasPrecision(10)
+                        .HasColumnType("integer")
+                        .HasColumnName("ID");
+
+                    b.Property<string>("Code")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)")
+                        .HasColumnName("CODE");
+
+                    b.Property<string>("NameEn")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("NAME_EN");
+
+                    b.Property<string>("NameRu")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("NAME_RU");
+
+                    b.Property<string>("NameUz")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("NAME_UZ");
+
+                    b.Property<string>("NameUzCyrl")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("NAME_UZ_CYRL");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Code")
+                        .IsUnique();
+
+                    b.ToTable("ENUM_STATUS", "ADM");
+
+                    b.HasData(
+                        new
+                        {
+                            Id = 1,
+                            Code = "CREATED",
+                            NameEn = "Created",
+                            NameRu = "Создан",
+                            NameUz = "Yangi",
+                            NameUzCyrl = "Яратилган"
+                        },
+                        new
+                        {
+                            Id = 2,
+                            Code = "ACCEPTED",
+                            NameEn = "Accepted",
+                            NameRu = "Принят",
+                            NameUz = "Kelgan",
+                            NameUzCyrl = "Келган"
+                        },
+                        new
+                        {
+                            Id = 5,
+                            Code = "DELETED",
+                            NameEn = "Deleted",
+                            NameRu = "Удален",
+                            NameUz = "O'chirildi",
+                            NameUzCyrl = "Ўчирилган"
+                        },
+                        new
+                        {
+                            Id = 6,
+                            Code = "EXECUTING",
+                            NameEn = "Executing",
+                            NameRu = "Выполняется",
+                            NameUz = "Jarayonda",
+                            NameUzCyrl = "Жараёнда"
+                        },
+                        new
+                        {
+                            Id = 21,
+                            Code = "CANCELED",
+                            NameEn = "Canceled",
+                            NameRu = "Отменено",
+                            NameUz = "Bekor qilindi",
+                            NameUzCyrl = "Бекор қилинди"
+                        },
+                        new
+                        {
+                            Id = 22,
+                            Code = "FINISHED",
+                            NameEn = "Finished",
+                            NameRu = "Завершён",
+                            NameUz = "Yakunlandi",
+                            NameUzCyrl = "Якунланди"
+                        });
                 });
 
             modelBuilder.Entity("MedFlow.Domain.Entities.Medicine", b =>
@@ -816,11 +926,6 @@ namespace MedFlow.DataLayer.Repository.Persistence.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("LOCKED_UNTIL");
 
-                    b.Property<string>("Password")
-                        .HasMaxLength(30)
-                        .HasColumnType("character varying(30)")
-                        .HasColumnName("PASSWORD");
-
                     b.Property<string>("PasswordHash")
                         .HasMaxLength(200)
                         .HasColumnType("character varying(200)")
@@ -855,7 +960,15 @@ namespace MedFlow.DataLayer.Repository.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
+                    b.HasOne("MedFlow.Domain.Entities.EnumStatus", "Status")
+                        .WithMany()
+                        .HasForeignKey("StatusId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
                     b.Navigation("Nurse");
+
+                    b.Navigation("Status");
                 });
 
             modelBuilder.Entity("MedFlow.Domain.Entities.MedicineIssue", b =>

@@ -1,7 +1,7 @@
 using System.Globalization;
-using AutoMapper;
 using MedFlow.Application.Common;
 using MedFlow.Application.Common.Interfaces;
+using MedFlow.Application.Common.Mapping;
 using MedFlow.Domain.Entities;
 using MedFlow.Domain.Enums;
 using Microsoft.EntityFrameworkCore;
@@ -11,20 +11,13 @@ namespace MedFlow.Application.MedFlowServis.PatientServices.Concrete;
 
 public class PatientService : StatusGenericHandler, IPatientService
 {
-    private static readonly string[] VisitedBookingStatuses =
-    {
-        BookingConstants.StatusArrived, BookingConstants.StatusInProgress, BookingConstants.StatusCompleted
-    };
-
     private readonly IUnitOfWork _uow;
     private readonly IPasswordHasher _passwordHasher;
-    private readonly IMapper _mapper;
 
-    public PatientService(IUnitOfWork uow, IPasswordHasher passwordHasher, IMapper mapper)
+    public PatientService(IUnitOfWork uow, IPasswordHasher passwordHasher)
     {
         _uow = uow;
         _passwordHasher = passwordHasher;
-        _mapper = mapper;
     }
 
     public async Task<PatientDto?> CreateAsync(CreatePatientRequest request, CancellationToken ct = default)
@@ -56,7 +49,7 @@ public class PatientService : StatusGenericHandler, IPatientService
         await _uow.Patients.AddAsync(patient, ct);
         await _uow.SaveChangesAsync(ct);
 
-        return _mapper.Map<PatientDto>(patient);
+        return EntityProjection<Patient, PatientDto>.Map(patient);
     }
 
     public async Task<PatientDto?> GetByIdAsync(long id, CancellationToken ct = default)
@@ -68,7 +61,7 @@ public class PatientService : StatusGenericHandler, IPatientService
             return null;
         }
 
-        var dto = _mapper.Map<PatientDto>(patient);
+        var dto = EntityProjection<Patient, PatientDto>.Map(patient);
         await FillLastVisitDatesAsync(new List<PatientDto> { dto }, ct);
         return dto;
     }
@@ -81,8 +74,10 @@ public class PatientService : StatusGenericHandler, IPatientService
             query = query.Where(p => p.ParentId == pid);
         }
 
-        var patients = await query.OrderBy(p => p.FullName).ToListAsync(ct);
-        var dtos = _mapper.Map<List<PatientDto>>(patients);
+        var dtos = await query
+            .OrderBy(p => p.FullName)
+            .ProjectTo<PatientDto>()
+            .ToListAsync(ct);
         await FillLastVisitDatesAsync(dtos, ct);
         return dtos;
     }
@@ -118,7 +113,7 @@ public class PatientService : StatusGenericHandler, IPatientService
         // BOOKING_DATE "yyyy-MM-dd", BOOKING_TIME "HH:mm" matn bo'lgani uchun Max()/Min()
         // xronologik tartibga mos keladi.
         var bookingRows = await _uow.Bookings.Query()
-            .Where(b => VisitedBookingStatuses.Contains(b.Status))
+            .Where(b => StatusIdConst.VisitedBookingStatuses.Contains(b.StatusId))
             .GroupBy(b => b.Phone)
             .Select(g => new
             {
@@ -207,12 +202,11 @@ public class PatientService : StatusGenericHandler, IPatientService
         };
 
         var totalCount = await query.CountAsync(ct);
-        var patients = await query
+        var items = await query
             .Skip((page - 1) * pageSize)
             .Take(pageSize)
+            .ProjectTo<PatientDto>()
             .ToListAsync(ct);
-
-        var items = _mapper.Map<List<PatientDto>>(patients);
         await FillLastVisitDatesAsync(items, ct);
 
         return new PagedResultDto<PatientDto>
@@ -247,7 +241,7 @@ public class PatientService : StatusGenericHandler, IPatientService
         _uow.Patients.Update(patient);
         await _uow.SaveChangesAsync(ct);
 
-        return _mapper.Map<PatientDto>(patient);
+        return EntityProjection<Patient, PatientDto>.Map(patient);
     }
 
     public async Task<bool> ChangePasswordAsync(long patientId, string newPassword, CancellationToken ct = default)
@@ -283,5 +277,12 @@ public class PatientService : StatusGenericHandler, IPatientService
 
         var target = await _uow.Patients.GetByIdAsync(targetPatientId, ct);
         return target is not null && target.ParentId == callerPatientId;
+    }
+
+    public Task<bool> IsAssignedNurseAsync(int nurseId, long patientId, CancellationToken ct = default)
+    {
+        return _uow.Courses.Query()
+            .AnyAsync(c => c.PatientId == patientId
+                           && (c.PrimaryNurseId == nurseId || c.Sessions.Any(s => s.NurseId == nurseId)), ct);
     }
 }

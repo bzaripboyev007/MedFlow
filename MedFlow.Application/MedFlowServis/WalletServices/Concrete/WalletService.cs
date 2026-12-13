@@ -1,5 +1,5 @@
-using AutoMapper;
 using MedFlow.Application.Common.Interfaces;
+using MedFlow.Application.Common.Mapping;
 using MedFlow.Domain.Entities;
 using MedFlow.Domain.Enums;
 using Microsoft.EntityFrameworkCore;
@@ -10,12 +10,10 @@ namespace MedFlow.Application.MedFlowServis.WalletServices.Concrete;
 public class WalletService : StatusGenericHandler, IWalletService
 {
     private readonly IUnitOfWork _uow;
-    private readonly IMapper _mapper;
 
-    public WalletService(IUnitOfWork uow, IMapper mapper)
+    public WalletService(IUnitOfWork uow)
     {
         _uow = uow;
-        _mapper = mapper;
     }
 
     public async Task<WalletEntryDto?> PurchaseAsync(long patientId, PurchaseWalletRequest request, CancellationToken ct = default)
@@ -64,19 +62,17 @@ public class WalletService : StatusGenericHandler, IWalletService
         await _uow.WalletEntries.AddAsync(entry, ct);
         await _uow.SaveChangesAsync(ct);
 
-        var dto = _mapper.Map<WalletEntryDto>(entry);
+        var dto = EntityProjection<PatientMedicineWallet, WalletEntryDto>.Map(entry);
         dto.MedicineName = medicine.Name;
         return dto;
     }
 
     public async Task<List<WalletEntryDto>> GetWalletAsync(long patientId, CancellationToken ct = default)
     {
-        var entries = await _uow.WalletEntries.Query()
-            .Include(w => w.Medicine)
+        return await _uow.WalletEntries.Query()
             .Where(w => w.PatientId == patientId)
             .OrderBy(w => w.PurchasedAt)
+            .ProjectTo<WalletEntryDto>()
             .ToListAsync(ct);
-
-        return _mapper.Map<List<WalletEntryDto>>(entries);
     }
 }

@@ -1,6 +1,7 @@
-using AutoMapper;
 using MedFlow.Application.Common;
 using MedFlow.Application.Common.Interfaces;
+using MedFlow.Application.Common.Mapping;
+using MedFlow.Application.MedFlowServis.NurseAvailabilityServices.Concrete;
 using MedFlow.Domain.Entities;
 using MedFlow.Domain.Enums;
 using Microsoft.EntityFrameworkCore;
@@ -10,15 +11,18 @@ namespace MedFlow.Application.MedFlowServis.SessionServices.Concrete;
 
 public class SessionService : StatusGenericHandler, ISessionService
 {
+    /// <summary>Qolgan seanslar bo'sh vaqtga to'g'ri kelguncha eng ko'pi bilan shuncha kunga suriladi.</summary>
+    private const int MaxRescheduleShiftDays = 14;
+
     private readonly IUnitOfWork _uow;
     private readonly INotificationSender _notifications;
-    private readonly IMapper _mapper;
+    private readonly INurseAvailabilityService _availability;
 
-    public SessionService(IUnitOfWork uow, INotificationSender notifications, IMapper mapper)
+    public SessionService(IUnitOfWork uow, INotificationSender notifications, INurseAvailabilityService availability)
     {
         _uow = uow;
         _notifications = notifications;
-        _mapper = mapper;
+        _availability = availability;
     }
 
     public async Task<SessionDto?> GetByIdAsync(long id, CancellationToken ct = default)
@@ -30,19 +34,16 @@ public class SessionService : StatusGenericHandler, ISessionService
             return null;
         }
 
-        return _mapper.Map<SessionDto>(session);
+        return EntityProjection<Session, SessionDto>.Map(session);
     }
 
     public async Task<List<SessionDto>> ListByCourseAsync(long courseId, CancellationToken ct = default)
     {
-        var sessions = await _uow.Sessions.Query()
-            .Include(s => s.Nurse)
-            .Include(s => s.Course) // SessionDto.PatientId shu navigatsiyadan olinadi.
+        return await _uow.Sessions.Query()
             .Where(s => s.CourseId == courseId)
             .OrderBy(s => s.SeqNo)
+            .ProjectTo<SessionDto>()
             .ToListAsync(ct);
-
-        return _mapper.Map<List<SessionDto>>(sessions);
     }
 
     public async Task<SessionDto?> ArriveAsync(long sessionId, CancellationToken ct = default)
@@ -72,7 +73,7 @@ public class SessionService : StatusGenericHandler, ISessionService
         }
 
         await _uow.SaveChangesAsync(ct);
-        return _mapper.Map<SessionDto>(session);
+        return EntityProjection<Session, SessionDto>.Map(session);
     }
 
     public async Task<SessionDto?> CompleteAsync(long sessionId, string? notes, CancellationToken ct = default)
@@ -115,7 +116,7 @@ public class SessionService : StatusGenericHandler, ISessionService
         _uow.Courses.Update(course);
         await _uow.SaveChangesAsync(ct);
 
-        return _mapper.Map<SessionDto>(session);
+        return EntityProjection<Session, SessionDto>.Map(session);
     }
 
     public async Task<SessionDto?> MarkMissedAsync(long sessionId, CancellationToken ct = default)
@@ -151,7 +152,7 @@ public class SessionService : StatusGenericHandler, ISessionService
 
         await RescheduleRemainingAsync(session.CourseId, session.SeqNo, ct);
 
-        return _mapper.Map<SessionDto>(session);
+        return EntityProjection<Session, SessionDto>.Map(session);
     }
 
     public async Task<List<MedicineIssueDto>> IssueMedicineAsync(long sessionId, int medicineId, int quantity, CancellationToken ct = default)
@@ -176,6 +177,13 @@ public class SessionService : StatusGenericHandler, ISessionService
             return new List<MedicineIssueDto>();
         }
 
+        // Dori faqat hamshira bemor oldida bo'lgan (yoki o'sha seans yakunlangan) paytda yoziladi.
+        if (session.Status is not (SessionStatus.Arrived or SessionStatus.InProgress or SessionStatus.Done))
+        {
+            AddError($"Seans '{session.Status}' holatida - dori faqat 'Keldim' bosilgan yoki yakunlangan seansga yoziladi.");
+            return new List<MedicineIssueDto>();
+        }
+
         var patientId = session.Course.PatientId;
 
         var walletEntries = await _uow.WalletEntries.Query()
@@ -183,45 +191,42 @@ public class SessionService : StatusGenericHandler, ISessionService
             .OrderBy(w => w.PurchasedAt)
             .ToListAsync(ct);
 
+        // Avval yetarliligini tekshiramiz, keyin o'zgartiramiz: aks holda shkaf qoldig'i kamaytirilib,
+        // ombor yetmay qolganda xatolik qaytarilardi.
+        var fromPharmacy = Math.Max(0, quantity - walletEntries.Sum(w => w.RemainingQty));
+        if (fromPharmacy > medicine.StockQty)
+        {
+            AddError("Bemor shkafida yetarli dori yo'q va omborda ham yetarli qoldiq yo'q.");
+            return new List<MedicineIssueDto>();
+        }
+
         var remaining = quantity;
-        var fromWallet = 0;
+        var paidFromWallet = 0;   // dorixonadan shkafga olingan - xaridda to'lov yozilmagan, shu yerda hisoblanadi
+        var freeFromWallet = 0;   // bemor o'zi olib kelgan (External) - narxi 0
         foreach (var entry in walletEntries)
         {
             if (remaining <= 0) break;
             var take = Math.Min(entry.RemainingQty, remaining);
             entry.RemainingQty -= take;
             remaining -= take;
-            fromWallet += take;
+            if (entry.Source == WalletSource.Pharmacy) paidFromWallet += take; else freeFromWallet += take;
             _uow.WalletEntries.Update(entry);
         }
 
         var results = new List<MedicineIssue>();
 
-        if (fromWallet > 0)
+        if (paidFromWallet > 0)
         {
-            var walletIssue = new MedicineIssue
-            {
-                MedicineId = medicineId,
-                PatientId = patientId,
-                NurseId = session.NurseId,
-                SessionId = session.Id,
-                Quantity = fromWallet,
-                Source = IssueSource.PatientWallet,
-                PriceAtIssue = 0, // xarid vaqtida allaqachon to'langan
-                IssuedAt = DateTimeOffset.UtcNow
-            };
-            await _uow.MedicineIssues.AddAsync(walletIssue, ct);
-            results.Add(walletIssue);
+            results.Add(await AddWalletIssueAsync(session, patientId, medicine, paidFromWallet, medicine.Price * paidFromWallet, ct));
+        }
+
+        if (freeFromWallet > 0)
+        {
+            results.Add(await AddWalletIssueAsync(session, patientId, medicine, freeFromWallet, 0m, ct));
         }
 
         if (remaining > 0)
         {
-            if (medicine.StockQty < remaining)
-            {
-                AddError("Bemor shkafida yetarli dori yo'q va omborda ham yetarli qoldiq yo'q.");
-                return new List<MedicineIssueDto>();
-            }
-
             medicine.StockQty -= remaining;
             _uow.Medicines.Update(medicine);
 
@@ -242,17 +247,18 @@ public class SessionService : StatusGenericHandler, ISessionService
 
         await _uow.SaveChangesAsync(ct);
 
-        var dtos = _mapper.Map<List<MedicineIssueDto>>(results);
+        var dtos = results.Select(EntityProjection<MedicineIssue, MedicineIssueDto>.Map).ToList();
         dtos.ForEach(d => d.MedicineName = medicine.Name);
         return dtos;
     }
 
     public async Task<int> SweepMissedSessionsAsync(CancellationToken ct = default)
     {
-        var threshold = DateTimeOffset.UtcNow.AddMinutes(-SchedulingConstants.MissedSessionGraceMinutes);
+        // Seans vaqtlari mahalliy "devor soati" sifatida saqlanadi - UtcNow bilan solishtirish 5 soat kechiktirardi.
+        var threshold = ClinicClock.Now.AddMinutes(-SchedulingConstants.MissedSessionGraceMinutes);
 
         var overdueSessionIds = await _uow.Sessions.Query()
-            .Where(s => s.Status == SessionStatus.Pending && s.ScheduledAt < threshold)
+            .Where(s => s.Status == SessionStatus.Pending && s.ScheduledAt < threshold && s.Course.Status != CourseStatus.Paused)
             .OrderBy(s => s.ScheduledAt)
             .Select(s => s.Id)
             .ToListAsync(ct);
@@ -263,7 +269,7 @@ public class SessionService : StatusGenericHandler, ISessionService
             // Shu kursning oldingi seansi 'Missed' bo'lganda qolganlari suriladi, shuning uchun
             // ro'yxat olingan paytdagi holatga ishonmay, seans hali ham muddati o'tganini qayta tekshiramiz.
             var stillOverdue = await _uow.Sessions.Query()
-                .AnyAsync(s => s.Id == id && s.Status == SessionStatus.Pending && s.ScheduledAt < threshold, ct);
+                .AnyAsync(s => s.Id == id && s.Status == SessionStatus.Pending && s.ScheduledAt < threshold && s.Course.Status != CourseStatus.Paused, ct);
             if (!stillOverdue)
             {
                 continue;
@@ -274,6 +280,24 @@ public class SessionService : StatusGenericHandler, ISessionService
         }
 
         return missedCount;
+    }
+
+    private async Task<MedicineIssue> AddWalletIssueAsync(
+        Session session, long patientId, Medicine medicine, int quantity, decimal price, CancellationToken ct)
+    {
+        var issue = new MedicineIssue
+        {
+            MedicineId = medicine.Id,
+            PatientId = patientId,
+            NurseId = session.NurseId,
+            SessionId = session.Id,
+            Quantity = quantity,
+            Source = IssueSource.PatientWallet,
+            PriceAtIssue = price,
+            IssuedAt = DateTimeOffset.UtcNow
+        };
+        await _uow.MedicineIssues.AddAsync(issue, ct);
+        return issue;
     }
 
     private Task<bool> HasOpenSessionsAsync(long courseId, long exceptSessionId, CancellationToken ct)
@@ -293,9 +317,13 @@ public class SessionService : StatusGenericHandler, ISessionService
 
         if (remaining.Count == 0) return;
 
+        // Seanslar bloki bilan suriladi (tartib buzilmasin). Ilgari doim 1 kunga surilardi va hamshira
+        // o'sha vaqtda boshqa seans/bronda band bo'lsa, unga bir vaqtda ikkita ish tushib qolardi.
+        var shiftDays = await FindFreeShiftDaysAsync(courseId, remaining, ct) ?? SchedulingConstants.RescheduleShiftDays;
+
         foreach (var s in remaining)
         {
-            s.ScheduledAt = s.ScheduledAt.AddDays(SchedulingConstants.RescheduleShiftDays);
+            s.ScheduledAt = s.ScheduledAt.AddDays(shiftDays);
             _uow.Sessions.Update(s);
         }
 
@@ -306,9 +334,39 @@ public class SessionService : StatusGenericHandler, ISessionService
         {
             await _notifications.NotifyPatientAsync(
                 course.PatientId,
-                $"Bitta seans o'tkazib yuborildi. Qolgan {remaining.Count} ta seans {SchedulingConstants.RescheduleShiftDays} kunga surildi.",
+                $"Bitta seans o'tkazib yuborildi. Qolgan {remaining.Count} ta seans {shiftDays} kunga surildi.",
                 ct);
         }
+    }
+
+    /// <summary>
+    /// Qolgan seanslarni bir xil kunga surganda har bir hamshira barcha yangi vaqtlarda bo'sh bo'ladigan
+    /// eng kichik siljish (kun). Shu kursning o'z seanslari bandlik deb hisoblanmaydi. Topilmasa - null.
+    /// </summary>
+    private async Task<int?> FindFreeShiftDaysAsync(long courseId, List<Session> remaining, CancellationToken ct)
+    {
+        var byNurse = remaining.GroupBy(s => s.NurseId).ToList();
+
+        for (var days = SchedulingConstants.RescheduleShiftDays; days <= MaxRescheduleShiftDays; days++)
+        {
+            var allFree = true;
+            foreach (var group in byNurse)
+            {
+                var shifted = group.Select(s => s.ScheduledAt.AddDays(days)).ToList();
+                if (!await _availability.IsAvailableForAllAsync(group.Key, shifted, ct, excludeCourseId: courseId))
+                {
+                    allFree = false;
+                    break;
+                }
+            }
+
+            if (allFree)
+            {
+                return days;
+            }
+        }
+
+        return null;
     }
 
     private async Task<Session?> LoadSessionAsync(long id, CancellationToken ct)

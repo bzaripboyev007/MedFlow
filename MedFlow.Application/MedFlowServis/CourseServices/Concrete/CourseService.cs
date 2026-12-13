@@ -1,6 +1,7 @@
 using System.Globalization;
-using AutoMapper;
+using MedFlow.Application.Common;
 using MedFlow.Application.Common.Interfaces;
+using MedFlow.Application.Common.Mapping;
 using MedFlow.Application.MedFlowServis.NurseAssignmentServices.Concrete;
 using MedFlow.Application.MedFlowServis.WalletServices;
 using MedFlow.Domain.Entities;
@@ -14,13 +15,11 @@ public class CourseService : StatusGenericHandler, ICourseService
 {
     private readonly IUnitOfWork _uow;
     private readonly INurseAssignmentService _assignment;
-    private readonly IMapper _mapper;
 
-    public CourseService(IUnitOfWork uow, INurseAssignmentService assignment, IMapper mapper)
+    public CourseService(IUnitOfWork uow, INurseAssignmentService assignment)
     {
         _uow = uow;
         _assignment = assignment;
-        _mapper = mapper;
     }
 
     public async Task<CourseDto?> CreateAsync(CreateCourseRequest request, CancellationToken ct = default)
@@ -107,6 +106,13 @@ public class CourseService : StatusGenericHandler, ICourseService
             }
         }
 
+        // O'tgan vaqtdagi seans darhol "Missed" bo'lib, butun kurs surilib ketardi.
+        if (sessionTimes[0] <= ClinicClock.Now)
+        {
+            AddError("Kursning birinchi seansi o'tib ketgan vaqtga to'g'ri keladi. Boshlanish sanasi yoki vaqtini o'zgartiring.");
+            return null;
+        }
+
         var nurse = await _assignment.AssignAsync(
             patient, request.DesiredNurseGender, sessionTimes, request.AssignmentMode, request.RequestedNurseId, ct);
         if (!_assignment.IsValid)
@@ -170,18 +176,16 @@ public class CourseService : StatusGenericHandler, ICourseService
 
     public async Task<List<CourseSummaryDto>> ListAsync(long? patientId, int? nurseId, CourseStatus? status, CancellationToken ct = default)
     {
-        var query = _uow.Courses.Query()
-            .Include(c => c.Patient)
-            .Include(c => c.PrimaryNurse)
-            .AsQueryable();
+        var query = _uow.Courses.Query();
 
         if (patientId is { } pid) query = query.Where(c => c.PatientId == pid);
         if (nurseId is { } nid) query = query.Where(c => c.PrimaryNurseId == nid);
         if (status is { } st) query = query.Where(c => c.Status == st);
 
-        var courses = await query.OrderByDescending(c => c.CreatedAt).ToListAsync(ct);
-
-        return _mapper.Map<List<CourseSummaryDto>>(courses);
+        return await query
+            .OrderByDescending(c => c.CreatedAt)
+            .ProjectTo<CourseSummaryDto>()
+            .ToListAsync(ct);
     }
 
     public async Task<CourseDto?> UpdateStatusAsync(long id, CourseStatus status, CancellationToken ct = default)
@@ -191,6 +195,41 @@ public class CourseService : StatusGenericHandler, ICourseService
         {
             AddError($"{nameof(TreatmentCourse)} (Id={id}) topilmadi.");
             return null;
+        }
+
+        if (!Enum.IsDefined(status))
+        {
+            AddError($"'{status}' kurs holati noto'g'ri.");
+            return null;
+        }
+
+        // Yakunlangan/bekor qilingan kurs qayta ochilmaydi: uning to'lovi va seanslari allaqachon yopilgan.
+        if (course.Status is CourseStatus.Done or CourseStatus.Cancelled)
+        {
+            AddError($"Kurs '{course.Status}' holatida - uning holatini o'zgartirib bo'lmaydi.");
+            return null;
+        }
+
+        if (status is CourseStatus.Done or CourseStatus.Cancelled)
+        {
+            var openSessions = await _uow.Sessions.Query()
+                .Where(s => s.CourseId == id
+                            && (s.Status == SessionStatus.Pending || s.Status == SessionStatus.Arrived || s.Status == SessionStatus.InProgress))
+                .ToListAsync(ct);
+
+            if (openSessions.Any(s => s.Status != SessionStatus.Pending))
+            {
+                AddError("Kursda hozir davom etayotgan seans bor. Avval uni yakunlang.");
+                return null;
+            }
+
+            // Kelgusi seanslar bekor qilinadi: aks holda ular hamshira vaqtini band qilib turar,
+            // keyin esa avtomatik "Missed" bo'lib bemorga ortiqcha xabar yuborilardi.
+            foreach (var session in openSessions)
+            {
+                session.Status = SessionStatus.Cancelled;
+                _uow.Sessions.Update(session);
+            }
         }
 
         course.Status = status;
@@ -208,13 +247,11 @@ public class CourseService : StatusGenericHandler, ICourseService
             return null;
         }
 
-        var entries = await _uow.WalletEntries.Query()
-            .Include(w => w.Medicine)
+        var dtos = await _uow.WalletEntries.Query()
             .Where(w => w.PatientId == course.PatientId)
             .OrderBy(w => w.PurchasedAt)
+            .ProjectTo<WalletEntryDto>()
             .ToListAsync(ct);
-
-        var dtos = _mapper.Map<List<WalletEntryDto>>(entries);
 
         return new CourseWalletSummaryDto { Entries = dtos };
     }
@@ -229,5 +266,5 @@ public class CourseService : StatusGenericHandler, ICourseService
         return time.ToTimeSpan();
     }
 
-    private CourseDto ToDto(TreatmentCourse c) => _mapper.Map<CourseDto>(c);
+    private CourseDto ToDto(TreatmentCourse c) => EntityProjection<TreatmentCourse, CourseDto>.Map(c);
 }

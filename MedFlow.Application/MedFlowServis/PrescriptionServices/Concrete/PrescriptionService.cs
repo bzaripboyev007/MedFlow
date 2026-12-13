@@ -1,5 +1,5 @@
-using AutoMapper;
 using MedFlow.Application.Common.Interfaces;
+using MedFlow.Application.Common.Mapping;
 using MedFlow.Domain.Entities;
 using Microsoft.EntityFrameworkCore;
 using StatusGeneric;
@@ -10,13 +10,11 @@ public class PrescriptionService : StatusGenericHandler, IPrescriptionService
 {
     private readonly IUnitOfWork _uow;
     private readonly IFileStorageService _fileStorage;
-    private readonly IMapper _mapper;
 
-    public PrescriptionService(IUnitOfWork uow, IFileStorageService fileStorage, IMapper mapper)
+    public PrescriptionService(IUnitOfWork uow, IFileStorageService fileStorage)
     {
         _uow = uow;
         _fileStorage = fileStorage;
-        _mapper = mapper;
     }
 
     public async Task<PrescriptionDto?> UploadAsync(long patientId, Stream content, string fileName, string contentType, CancellationToken ct = default)
@@ -39,7 +37,7 @@ public class PrescriptionService : StatusGenericHandler, IPrescriptionService
         await _uow.Prescriptions.AddAsync(prescription, ct);
         await _uow.SaveChangesAsync(ct);
 
-        return _mapper.Map<PrescriptionDto>(prescription);
+        return EntityProjection<Prescription, PrescriptionDto>.Map(prescription);
     }
 
     public async Task<PrescriptionDto?> GetByIdAsync(long id, CancellationToken ct = default)
@@ -51,17 +49,16 @@ public class PrescriptionService : StatusGenericHandler, IPrescriptionService
             return null;
         }
 
-        return _mapper.Map<PrescriptionDto>(prescription);
+        return EntityProjection<Prescription, PrescriptionDto>.Map(prescription);
     }
 
     public async Task<List<PrescriptionDto>> ListByPatientAsync(long patientId, CancellationToken ct = default)
     {
-        var prescriptions = await _uow.Prescriptions.Query()
+        return await _uow.Prescriptions.Query()
             .Where(p => p.PatientId == patientId)
             .OrderByDescending(p => p.CreatedAt)
+            .ProjectTo<PrescriptionDto>()
             .ToListAsync(ct);
-
-        return _mapper.Map<List<PrescriptionDto>>(prescriptions);
     }
 
     public async Task<PrescriptionDto?> VerifyAsync(long id, int nurseId, CancellationToken ct = default)
@@ -85,6 +82,6 @@ public class PrescriptionService : StatusGenericHandler, IPrescriptionService
         _uow.Prescriptions.Update(prescription);
         await _uow.SaveChangesAsync(ct);
 
-        return _mapper.Map<PrescriptionDto>(prescription);
+        return EntityProjection<Prescription, PrescriptionDto>.Map(prescription);
     }
 }

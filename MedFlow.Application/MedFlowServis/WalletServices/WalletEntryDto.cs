@@ -1,10 +1,16 @@
+using MedFlow.Application.Common.Mapping;
+using MedFlow.Domain.Entities;
 using MedFlow.Domain.Enums;
 
 namespace MedFlow.Application.MedFlowServis.WalletServices;
 
-public class WalletEntryDto
+/// <summary>
+/// Bemor shkafidagi dori. Maydonlar <see cref="PatientMedicineWallet"/> modelidan olinadi:
+/// nomi bir xillari avtomatik, farqlilari <see cref="WalletEntryDtoConfig"/> da.
+/// </summary>
+public class WalletEntryDto : BaseListDto<long>, ILinkToEntity<PatientMedicineWallet>
 {
-    public long Id { get; set; }
+    // Id - BaseListDto'da.
     public int MedicineId { get; set; }
     public string MedicineName { get; set; } = null!;
     public int PurchasedQty { get; set; }

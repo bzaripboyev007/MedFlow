@@ -3,7 +3,8 @@ namespace MedFlow.Application.MedFlowServis.NurseAvailabilityServices.Concrete;
 public interface INurseAvailabilityService
 {
     /// <summary>Hamshira berilgan barcha vaqtlarda bo'shmi (mavjud band seanslar/bronlar bilan to'qnashmaydimi).</summary>
-    Task<bool> IsAvailableForAllAsync(int nurseId, IEnumerable<DateTimeOffset> times, CancellationToken ct = default);
+    /// <param name="excludeCourseId">Shu kursning o'z seanslari bandlik deb hisoblanmaydi (kursni surishda kerak).</param>
+    Task<bool> IsAvailableForAllAsync(int nurseId, IEnumerable<DateTimeOffset> times, CancellationToken ct = default, long? excludeCourseId = null);
 
     /// <summary>
     /// Hamshiraning bir kunda band bo'lgan vaqt oynalari (seanslar + faol bronlar).

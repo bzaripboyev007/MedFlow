@@ -46,10 +46,25 @@ public class AuthService : StatusGenericHandler, IAuthService
             return null;
         }
 
-        if (await _uow.Users.Query().AnyAsync(u => phoneForms.Contains(u.PhoneNumber), ct))
+        // Bir raqam bitta akkauntga tegishli. Lekin xodim (Admin/hamshira) o'zi ham
+        // bemor bo'lishi mumkin: unda yangi akkaunt ochilmaydi, mavjud akkauntga bemor
+        // kartasi ulanadi va u bir login bilan ham o'z paneliga, ham bemor sahifasiga kiradi.
+        var existingUser = await _uow.Users.Query().FirstOrDefaultAsync(u => phoneForms.Contains(u.PhoneNumber), ct);
+        if (existingUser is not null)
         {
-            AddError("Bu telefon raqami bilan foydalanuvchi allaqachon ro'yxatdan o'tgan.");
-            return null;
+            if (existingUser.Role == UserRole.Patient || existingUser.LinkedPatientId is not null)
+            {
+                AddError("Bu telefon raqami bilan foydalanuvchi allaqachon ro'yxatdan o'tgan.");
+                return null;
+            }
+
+            // Telegram-kod raqam egasini tasdiqlaydi, parol esa akkaunt egasini:
+            // boshqa odam xodim akkauntiga o'z bemor kartasini ulay olmasin.
+            if (!_passwordHasher.Verify(request.Password, existingUser.PasswordHash))
+            {
+                AddError("Bu raqam xodim akkauntiga tegishli. Bemor kartasini shu akkauntga ulash uchun akkauntning amaldagi parolini kiriting.");
+                return null;
+            }
         }
 
         if (request.ParentId is { } parentId && await _uow.Patients.GetByIdAsync(parentId, ct) is null)
@@ -75,6 +90,17 @@ public class AuthService : StatusGenericHandler, IAuthService
         {
             await _uow.Patients.AddAsync(patient, ct);
             await _uow.SaveChangesAsync(ct);
+
+            if (existingUser is not null)
+            {
+                // Rol o'zgarmaydi (Admin Admin'ligicha qoladi), faqat bemor kartasi ulanadi.
+                existingUser.LinkedPatientId = patient.Id;
+                _uow.Users.Update(existingUser);
+                await _uow.SaveChangesAsync(ct);
+
+                await _otpService.ConsumeVerificationAsync(phoneNumber, ct);
+                return existingUser;
+            }
 
             var newUser = new User
             {
@@ -127,7 +153,6 @@ public class AuthService : StatusGenericHandler, IAuthService
             FullName = request.FullName,
             PhoneNumber = phoneNumber,
             PasswordHash = _passwordHasher.Hash(request.Password),
-            //Password = request.Password,
             CreatedAt = DateTimeOffset.UtcNow
         };
         await _uow.Users.AddAsync(user, ct);

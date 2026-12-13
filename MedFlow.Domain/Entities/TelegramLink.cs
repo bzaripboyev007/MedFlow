@@ -27,7 +27,7 @@ public partial class TelegramLink : IHaveIdProp<long>
 
     [Column("TELEGRAM_USERNAME")]
     [StringLength(100)]
-    public string? TelegramUsername { get; set; }
+    public string TelegramUsername { get; set; }
 
     [Column("LINKED_AT")]
     public DateTimeOffset LinkedAt { get; set; }

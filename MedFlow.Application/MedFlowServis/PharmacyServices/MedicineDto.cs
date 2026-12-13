@@ -1,8 +1,15 @@
+using MedFlow.Application.Common.Mapping;
+using MedFlow.Domain.Entities;
+
 namespace MedFlow.Application.MedFlowServis.PharmacyServices;
 
-public class MedicineDto
+/// <summary>
+/// Dori. Maydonlar <see cref="Medicine"/> modelidan olinadi:
+/// nomi bir xillari avtomatik, farqlilari <see cref="MedicineDtoConfig"/> da.
+/// </summary>
+public class MedicineDto : BaseListDto<int>, ILinkToEntity<Medicine>
 {
-    public int Id { get; set; }
+    // Id - BaseListDto'da.
     public string Name { get; set; } = null!;
     public string Unit { get; set; } = null!;
     public decimal Price { get; set; }

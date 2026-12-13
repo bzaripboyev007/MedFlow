@@ -4,6 +4,7 @@ using MedFlow.Application.MedFlowServis.BookingServices.Concrete;
 using MedFlow.Auth;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 
 namespace MedFlow.Controllers;
 
@@ -21,6 +22,7 @@ public class BookingsController : ApiControllerBase
     /// <summary>Onlayn bron so'rovi - ro'yxatdan o'tmagan mehmon ham yubora oladi.</summary>
     [HttpPost]
     [AllowAnonymous]
+    [EnableRateLimiting(RateLimitPolicies.PublicBooking)]
     public async Task<ActionResult<BookingDto>> Create([FromBody] CreateBookingRequest request, CancellationToken ct)
     {
         var result = await _bookings.CreateAsync(request, ct);
@@ -45,6 +47,28 @@ public class BookingsController : ApiControllerBase
 
         var effectiveNurseId = User.IsNurse() ? User.GetLinkedNurseId() : nurseId;
         var result = await _bookings.ListAsync(effectiveNurseId, ct);
+        return FromStatus(result, _bookings);
+    }
+
+    /// <summary>
+    /// Tizimga kirgan foydalanuvchining o'z bronlari (telefon raqami bo'yicha).
+    /// Bemor bron qilgandan keyin ro'yxatni shu yerdan oladi - boshqalarning bronlari ko'rinmaydi.
+    /// </summary>
+    [HttpGet]
+    [Authorize]
+    public async Task<List<GetListBronDto>> GetListBron(CancellationToken ct)
+        // Admin barcha bronlarni ko'radi (o'chirish uchun), qolganlar - faqat o'zinikini
+        => await _bookings.GetListBronAsync(User.GetUserId(), User.IsInRole(RoleGroups.Admin), ct);
+
+    /// <summary>
+    /// Bronni o'chirish - faqat Admin. Yozuv bazadan o'chmaydi va statusi o'zgarmaydi (IS_DELETED = true):
+    /// bemor va hamshira ro'yxatlaridan yo'qoladi, lekin dashboard va tushum hisobotida qoladi.
+    /// </summary>
+    [HttpDelete("{id:long}")]
+    [Authorize(Roles = RoleGroups.Admin)]
+    public async Task<ActionResult<BookingDto>> Delete(long id, CancellationToken ct)
+    {
+        var result = await _bookings.DeleteAsync(id, ct);
         return FromStatus(result, _bookings);
     }
 
@@ -93,7 +117,7 @@ public class BookingsController : ApiControllerBase
             return Forbid();
         }
 
-        var result = await _bookings.UpdateStatusAsync(id, request.Status, ct);
+        var result = await _bookings.UpdateStatusAsync(id, request.StatusId, ct);
         return FromStatus(result, _bookings);
     }
 

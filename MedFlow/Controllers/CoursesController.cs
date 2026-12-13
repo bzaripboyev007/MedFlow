@@ -107,7 +107,7 @@ public class CoursesController : ApiControllerBase
         var course = await _courses.GetByIdAsync(id, ct);
         if (!_courses.IsValid)
         {
-            return FromStatus<CourseWalletSummaryDto?>(null, _courses);
+            return FromStatus<CourseWalletSummaryDto>(null, _courses);
         }
 
         if (!await CanAccessCourseAsync(course!.PatientId, course.PrimaryNurseId, ct))
@@ -125,7 +125,7 @@ public class CoursesController : ApiControllerBase
         var course = await _courses.GetByIdAsync(id, ct);
         if (!_courses.IsValid)
         {
-            return FromStatus<List<SessionDto>?>(null, _courses);
+            return FromStatus<List<SessionDto>>(null, _courses);
         }
 
         if (!await CanAccessCourseAsync(course!.PatientId, course.PrimaryNurseId, ct))

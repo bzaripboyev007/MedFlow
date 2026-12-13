@@ -34,7 +34,10 @@ public enum SessionStatus
     InProgress = 3,
     Done = 4,
     Missed = 5,
-    Rescheduled = 6
+    Rescheduled = 6,
+
+    /// <summary>Kurs bekor qilingan/qo'lda yakunlangani sababli o'tkazilmaydigan seans.</summary>
+    Cancelled = 7
 }
 
 public enum WalletSource

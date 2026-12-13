@@ -1,10 +1,16 @@
+using MedFlow.Application.Common.Mapping;
+using MedFlow.Domain.Entities;
 using MedFlow.Domain.Enums;
 
 namespace MedFlow.Application.MedFlowServis.PaymentServices;
 
-public class PaymentDto
+/// <summary>
+/// To'lov. Maydonlar <see cref="Payment"/> modelidan olinadi:
+/// nomi bir xillari avtomatik, farqlilari <see cref="PaymentDtoConfig"/> da.
+/// </summary>
+public class PaymentDto : BaseListDto<long>, ILinkToEntity<Payment>
 {
-    public long Id { get; set; }
+    // Id - BaseListDto'da.
     public long PatientId { get; set; }
     public long CourseId { get; set; }
     public decimal ServiceAmount { get; set; }

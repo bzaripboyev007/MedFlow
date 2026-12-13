@@ -1,14 +1,14 @@
-using AutoMapper;
+using MedFlow.Application.Common.Mapping;
 using MedFlow.Domain.Entities;
 
 namespace MedFlow.Application.MedFlowServis.CourseServices;
 
-public class CourseSummaryDtoConfig : Profile
+/// <summary>CourseSummaryDto uchun mapping sozlamasi. Qolgan maydonlar nomi bo'yicha avtomatik.</summary>
+public class CourseSummaryDtoConfig : PerDtoConfig<CourseSummaryDto, TreatmentCourse>
 {
-    public CourseSummaryDtoConfig()
-    {
-        CreateMap<TreatmentCourse, CourseSummaryDto>()
-            .ForMember(x => x.PatientName, x => x.MapFrom(ent => ent.Patient.FullName))
-            .ForMember(x => x.PrimaryNurseName, x => x.MapFrom(ent => ent.PrimaryNurse.FullName));
-    }
+    public override Action<IMappingExpression<TreatmentCourse, CourseSummaryDto>> AlterReadMapping =>
+        cfg => cfg
+            .ForMember(x => x.PatientName, x => x.MapFrom(ent => ent.Patient != null ? ent.Patient.FullName : ""))
+            .ForMember(x => x.PrimaryNurseName, x => x.MapFrom(ent => ent.PrimaryNurse != null ? ent.PrimaryNurse.FullName : ""))
+        ;
 }

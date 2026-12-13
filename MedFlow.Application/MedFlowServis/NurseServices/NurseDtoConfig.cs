@@ -1,16 +1,19 @@
-using AutoMapper;
+using MedFlow.Application.Common.Mapping;
 using MedFlow.Domain.Entities;
 
 namespace MedFlow.Application.MedFlowServis.NurseServices;
 
-public class NurseDtoConfig : Profile
+/// <summary>NurseDto uchun mapping sozlamasi. Qolgan maydonlar nomi bo'yicha avtomatik.</summary>
+public class NurseDtoConfig : PerDtoConfig<NurseDto, Nurse>
 {
-    public NurseDtoConfig()
-    {
-        CreateMap<Nurse, NurseDto>()
-            .ForMember(x => x.ExperienceYears, x => x.MapFrom(ent => (int)((DateTime.Today - ent.ExperienceStartDate).TotalDays / 365.25)));
+    public override Action<IMappingExpression<Nurse, NurseDto>> AlterReadMapping =>
+        cfg => cfg
+            // SQL'dan keyin EF bu metodni xotirada chaqiradi (oxirgi Select'da ruxsat etilgan).
+            .ForMember(x => x.ExperienceYears, x => x.MapFrom(ent => ExperienceYearsFrom(ent.ExperienceStartDate)))
+            .ForMember(x => x.CompletedCoursesCount, x => x.Ignore())
+        ;
 
-        CreateMap<Nurse, PublicNurseDto>()
-            .ForMember(x => x.ExperienceYears, x => x.MapFrom(ent => (int)((DateTime.Today - ent.ExperienceStartDate).TotalDays / 365.25)));
-    }
+    /// <summary>Ish stajining to'liq yillari (PublicNurseDtoConfig ham ishlatadi).</summary>
+    public static int ExperienceYearsFrom(DateTime experienceStartDate)
+        => (int)((DateTime.Today - experienceStartDate).TotalDays / 365.25);
 }

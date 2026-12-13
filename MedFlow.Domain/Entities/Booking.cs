@@ -37,11 +37,11 @@ public partial class Booking : IHaveIdProp<long>
 
     [Column("ADDRESS")]
     [StringLength(500)]
-    public string? Address { get; set; }
+    public string Address { get; set; }
 
     [Column("LANDMARK")]
     [StringLength(300)]
-    public string? Landmark { get; set; }
+    public string Landmark { get; set; }
 
     [Column("NURSE_ID")]
     [Precision(10)]
@@ -59,16 +59,15 @@ public partial class Booking : IHaveIdProp<long>
 
     [Column("PRESCRIPTION_FILE")]
     [StringLength(300)]
-    public string? PrescriptionFile { get; set; }
+    public string PrescriptionFile { get; set; }
 
     /// <summary>Retsept rasmi Base64 data URL sifatida (MVP; keyinchalik fayl xranilishiga ko'chirish mumkin).</summary>
     [Column("PRESCRIPTION_URL", TypeName = "text")]
-    public string? PrescriptionUrl { get; set; }
+    public string PrescriptionUrl { get; set; }
 
-    /// <summary>"Yangi" | "Kelgan" | "Jarayonda" | "Yakunlandi" | "Bekor qilindi".</summary>
-    [Column("STATUS")]
-    [StringLength(30)]
-    public string Status { get; set; } = null!;
+    /// <summary>Holat ID'si - ADM.ENUM_STATUS.ID ga bog'langan (StatusIdConst).</summary>
+    [Column("STATUS_ID")]
+    public int StatusId { get; set; }
 
     [Column("TOTAL_PRICE")]
     [Precision(18, 2)]
@@ -77,6 +76,20 @@ public partial class Booking : IHaveIdProp<long>
     [Column("CREATED_AT")]
     public DateTimeOffset CreatedAt { get; set; }
 
+    /// <summary>
+    /// Admin o'chirgan bron (soft delete). Bemor, hamshira ro'yxatlarida ko'rinmaydi,
+    /// lekin asl STATUS saqlanadi va dashboard / tushum hisobotiga kiraveradi.
+    /// </summary>
+    [Column("IS_DELETED")]
+    public bool IsDeleted { get; set; }
+
+    [Column("DELETED_AT")]
+    public DateTimeOffset? DeletedAt { get; set; }
+
     [ForeignKey(nameof(NurseId))]
     public virtual Nurse Nurse { get; set; } = null!;
+
+    /// <summary>Holat spravochnigi (ADM.ENUM_STATUS) - STATUS_ID orqali.</summary>
+    [ForeignKey(nameof(StatusId))]
+    public virtual EnumStatus Status { get; set; } = null!;
 }

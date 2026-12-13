@@ -1,3 +1,5 @@
+using MedFlow.Application.Common.Mapping;
+using MedFlow.Domain.Entities;
 using MedFlow.Domain.Enums;
 
 namespace MedFlow.Application.MedFlowServis.NurseServices;
@@ -5,10 +7,11 @@ namespace MedFlow.Application.MedFlowServis.NurseServices;
 /// <summary>
 /// Bron sahifasida (login qilmagan mehmonga) ko'rsatiladigan hamshira ma'lumoti.
 /// Xodimning telefon raqami va login'i ataylab kiritilmagan.
+/// Maydonlar <see cref="Nurse"/> modelidan olinadi, farqlilari <see cref="PublicNurseDtoConfig"/> da.
 /// </summary>
-public class PublicNurseDto
+public class PublicNurseDto : BaseListDto<int>, ILinkToEntity<Nurse>
 {
-    public int Id { get; set; }
+    // Id - BaseListDto'da.
     public string FullName { get; set; } = null!;
     public NurseType Type { get; set; }
     public Gender? Gender { get; set; }

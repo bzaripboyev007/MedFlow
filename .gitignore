@@ -13,3 +13,6 @@ obj/
 # Local tooling — downloaded binaries and runtime data, not source
 tools/minio/
 tools/minio-data/
+
+# Build loglari
+*.log

@@ -4,11 +4,13 @@ using MedFlow.Application.MedFlowServis.OtpServices;
 using MedFlow.Auth;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 
 namespace MedFlow.Controllers;
 
 [ApiController]
 [Route("[controller]/[action]")]
+[EnableRateLimiting(RateLimitPolicies.Auth)]
 [AllowAnonymous]
 public class AuthController : ApiControllerBase
 {

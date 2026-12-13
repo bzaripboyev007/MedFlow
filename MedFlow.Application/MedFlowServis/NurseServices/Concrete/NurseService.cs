@@ -1,6 +1,6 @@
-using AutoMapper;
 using MedFlow.Application.Common;
 using MedFlow.Application.Common.Interfaces;
+using MedFlow.Application.Common.Mapping;
 using MedFlow.Application.MedFlowServis.NurseAvailabilityServices.Concrete;
 using MedFlow.Domain.Entities;
 using MedFlow.Domain.Enums;
@@ -14,14 +14,12 @@ public class NurseService : StatusGenericHandler, INurseService
     private readonly IUnitOfWork _uow;
     private readonly IPasswordHasher _passwordHasher;
     private readonly INurseAvailabilityService _availability;
-    private readonly IMapper _mapper;
 
-    public NurseService(IUnitOfWork uow, IPasswordHasher passwordHasher, INurseAvailabilityService availability, IMapper mapper)
+    public NurseService(IUnitOfWork uow, IPasswordHasher passwordHasher, INurseAvailabilityService availability)
     {
         _uow = uow;
         _passwordHasher = passwordHasher;
         _availability = availability;
-        _mapper = mapper;
     }
 
     public async Task<NurseDto?> CreateAsync(CreateNurseRequest request, CancellationToken ct = default)
@@ -145,20 +143,20 @@ public class NurseService : StatusGenericHandler, INurseService
         };
 
         var totalCount = await query.CountAsync(ct);
-        var nurses = await query
+        var items = await query
             .Skip((page - 1) * pageSize)
             .Take(pageSize)
+            .ProjectTo<NurseDto>()
             .ToListAsync(ct);
 
         // Yakunlangan kurslar soni sahifadagi barcha hamshiralar uchun bitta so'rovda olinadi.
-        var ids = nurses.Select(n => n.Id).ToList();
+        var ids = items.Select(n => n.Id).ToList();
         var completedCounts = await _uow.Courses.Query()
             .Where(c => ids.Contains(c.PrimaryNurseId) && c.Status == CourseStatus.Done)
             .GroupBy(c => c.PrimaryNurseId)
             .Select(g => new { NurseId = g.Key, Count = g.Count() })
             .ToDictionaryAsync(x => x.NurseId, x => x.Count, ct);
 
-        var items = _mapper.Map<List<NurseDto>>(nurses);
         foreach (var dto in items)
         {
             dto.CompletedCoursesCount = completedCounts.GetValueOrDefault(dto.Id);
@@ -205,8 +203,10 @@ public class NurseService : StatusGenericHandler, INurseService
         if (type is { } t) query = query.Where(n => n.Type == t);
         if (gender is { } g) query = query.Where(n => n.Gender == g);
 
-        var nurses = await query.OrderBy(n => n.FullName).ToListAsync(ct);
-        return _mapper.Map<List<PublicNurseDto>>(nurses);
+        return await query
+            .OrderBy(n => n.FullName)
+            .ProjectTo<PublicNurseDto>()
+            .ToListAsync(ct);
     }
 
     public async Task<NurseDto?> UpdateAsync(int id, UpdateNurseRequest request, CancellationToken ct = default)
@@ -281,7 +281,7 @@ public class NurseService : StatusGenericHandler, INurseService
         var completedCourses = await _uow.Courses.Query()
             .CountAsync(c => c.PrimaryNurseId == n.Id && c.Status == CourseStatus.Done, ct);
 
-        var dto = _mapper.Map<NurseDto>(n);
+        var dto = EntityProjection<Nurse, NurseDto>.Map(n);
         dto.CompletedCoursesCount = completedCourses;
         return dto;
     }

@@ -24,6 +24,7 @@ public class UnitOfWork : IUnitOfWork
     private ITelegramLinkRepository? _telegramLinks;
     private IOtpCodeRepository? _otpCodes;
     private IBookingRepository? _bookings;
+    private IEnumStatusRepository? _enumStatuses;
 
     public UnitOfWork(MedFlowDbContext context)
     {
@@ -45,6 +46,7 @@ public class UnitOfWork : IUnitOfWork
     public ITelegramLinkRepository TelegramLinks => _telegramLinks ??= new Repositories.TelegramLink.TelegramLinkRepository(_context);
     public IOtpCodeRepository OtpCodes => _otpCodes ??= new Repositories.OtpCode.OtpCodeRepository(_context);
     public IBookingRepository Bookings => _bookings ??= new Repositories.Booking.BookingRepository(_context);
+    public IEnumStatusRepository EnumStatuses => _enumStatuses ??= new Repositories.EnumStatus.EnumStatusRepository(_context);
 
     public async Task<T> ExecuteInTransactionAsync<T>(Func<Task<T>> action, CancellationToken ct = default)
     {

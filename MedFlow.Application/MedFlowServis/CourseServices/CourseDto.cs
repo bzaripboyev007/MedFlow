@@ -1,11 +1,17 @@
+using MedFlow.Application.Common.Mapping;
 using MedFlow.Application.MedFlowServis.SessionServices;
+using MedFlow.Domain.Entities;
 using MedFlow.Domain.Enums;
 
 namespace MedFlow.Application.MedFlowServis.CourseServices;
 
-public class CourseDto
+/// <summary>
+/// Kurs to'liq ko'rinishi (seanslari bilan). Maydonlar <see cref="TreatmentCourse"/> modelidan olinadi:
+/// nomi bir xillari avtomatik, farqlilari <see cref="CourseDtoConfig"/> da.
+/// </summary>
+public class CourseDto : BaseListDto<long>, ILinkToEntity<TreatmentCourse>
 {
-    public long Id { get; set; }
+    // Id - BaseListDto'da.
     public long PatientId { get; set; }
     public string PatientName { get; set; } = null!;
     public long PrescriptionId { get; set; }

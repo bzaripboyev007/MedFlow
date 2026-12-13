@@ -19,6 +19,7 @@ public interface IUnitOfWork
     ITelegramLinkRepository TelegramLinks { get; }
     IOtpCodeRepository OtpCodes { get; }
     IBookingRepository Bookings { get; }
+    IEnumStatusRepository EnumStatuses { get; }
 
     /// <summary>
     /// Amalni bitta DB tranzaksiyasi ichida bajaradi: xatolik bo'lsa rollback qilinadi.

@@ -1,10 +1,16 @@
+using MedFlow.Application.Common.Mapping;
+using MedFlow.Domain.Entities;
 using MedFlow.Domain.Enums;
 
 namespace MedFlow.Application.MedFlowServis.SessionServices;
 
-public class MedicineIssueDto
+/// <summary>
+/// Seansda berilgan dori. Maydonlar <see cref="MedicineIssue"/> modelidan olinadi:
+/// nomi bir xillari avtomatik, farqlilari <see cref="MedicineIssueDtoConfig"/> da.
+/// </summary>
+public class MedicineIssueDto : BaseListDto<long>, ILinkToEntity<MedicineIssue>
 {
-    public long Id { get; set; }
+    // Id - BaseListDto'da.
     public int MedicineId { get; set; }
     public string MedicineName { get; set; } = null!;
     public int Quantity { get; set; }
