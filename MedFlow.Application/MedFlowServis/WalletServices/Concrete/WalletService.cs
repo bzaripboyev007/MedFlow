@@ -75,4 +75,88 @@ public class WalletService : StatusGenericHandler, IWalletService
             .ProjectTo<WalletEntryDto>()
             .ToListAsync(ct);
     }
+
+    public async Task<List<WalletEntryDto>?> SettleLeftoversAsync(long courseId, WalletLeftoverAction action, CancellationToken ct = default)
+    {
+        if (!Enum.IsDefined(action))
+        {
+            AddError("Amal noto'g'ri: 1 - omborga qaytarish, 2 - bemorga berish.");
+            return null;
+        }
+
+        var course = await _uow.Courses.GetByIdAsync(courseId, ct);
+        if (course is null)
+        {
+            AddError($"{nameof(TreatmentCourse)} (Id={courseId}) topilmadi.");
+            return null;
+        }
+
+        if (course.Status is not (CourseStatus.Done or CourseStatus.Cancelled))
+        {
+            AddError("Qoldiq faqat yakunlangan yoki bekor qilingan kurs uchun hal qilinadi.");
+            return null;
+        }
+
+        // Shkaf kursga emas, bemorga bog'langan: boshqa ochiq kursi bo'lsa, qoldiq o'sha kursda ishlatiladi.
+        if (await HasOtherOpenCourseAsync(course.PatientId, courseId, ct))
+        {
+            AddError("Bemorning boshqa faol kursi bor - shkafdagi dori o'sha kursda ishlatiladi. Qoldiqni oxirgi kurs tugagach hal qiling.");
+            return null;
+        }
+
+        var leftovers = await _uow.WalletEntries.Query()
+            .Include(w => w.Medicine)
+            .Where(w => w.PatientId == course.PatientId
+                        && w.Source == WalletSource.Pharmacy
+                        && w.RemainingQty > 0)
+            .ToListAsync(ct);
+
+        if (leftovers.Count == 0)
+        {
+            AddError("Bemor shkafida hal qilinadigan qoldiq dori yo'q.");
+            return null;
+        }
+
+        var now = DateTimeOffset.UtcNow;
+        foreach (var entry in leftovers)
+        {
+            if (action == WalletLeftoverAction.ReturnToStock)
+            {
+                entry.Medicine.StockQty += entry.RemainingQty;
+                _uow.Medicines.Update(entry.Medicine);
+            }
+            else
+            {
+                // Narx shu paytda qotiriladi - keyin dori narxi o'zgarsa ham to'lov o'zgarmaydi
+                entry.SettledUnitPrice = entry.Medicine.Price;
+            }
+
+            entry.SettledCourseId = courseId;
+            entry.SettleAction = action;
+            entry.SettledQty = entry.RemainingQty;
+            entry.SettledAt = now;
+            entry.RemainingQty = 0;
+            _uow.WalletEntries.Update(entry);
+        }
+
+        // Ombor va shkaf (xmin) bir vaqtda o'zgarsa - DbUpdateConcurrencyException -> 409 (middleware)
+        await _uow.SaveChangesAsync(ct);
+
+        return leftovers
+            .Select(e =>
+            {
+                var dto = EntityProjection<PatientMedicineWallet, WalletEntryDto>.Map(e);
+                dto.MedicineName = e.Medicine.Name;
+                return dto;
+            })
+            .ToList();
+    }
+
+    private Task<bool> HasOtherOpenCourseAsync(long patientId, long courseId, CancellationToken ct)
+    {
+        return _uow.Courses.Query()
+            .AnyAsync(c => c.PatientId == patientId
+                           && c.Id != courseId
+                           && (c.Status == CourseStatus.Pending || c.Status == CourseStatus.Active || c.Status == CourseStatus.Paused), ct);
+    }
 }

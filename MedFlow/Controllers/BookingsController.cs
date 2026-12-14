@@ -1,3 +1,4 @@
+using MedFlow.Application.Common;
 using MedFlow.Application.Common.Permissions;
 using MedFlow.Application.MedFlowServis.BookingServices;
 using MedFlow.Application.MedFlowServis.BookingServices.Concrete;
@@ -32,6 +33,56 @@ public class BookingsController : ApiControllerBase
         }
 
         return CreatedAtAction(nameof(GetById), new { id = result!.Id }, result);
+    }
+
+    /// <summary>
+    /// Bron retseptini yuklash (multipart, maydon nomi "file"). Qaytaradi - fayl kaliti, u Create'da
+    /// PrescriptionFile sifatida yuboriladi. Bron formasi anonim bo'lgani uchun bu ham anonim, lekin limitli.
+    /// </summary>
+    [HttpPost]
+    [AllowAnonymous]
+    [EnableRateLimiting(RateLimitPolicies.PublicUpload)]
+    [RequestSizeLimit(PrescriptionFileRules.MaxFileSizeBytes + 1024 * 1024)]
+    [RequestFormLimits(MultipartBodyLengthLimit = PrescriptionFileRules.MaxFileSizeBytes + 1024 * 1024)]
+    public async Task<ActionResult<UploadPrescriptionResult>> UploadPrescription(IFormFile file, CancellationToken ct)
+    {
+        if (file is null || file.Length == 0)
+        {
+            return BadRequest(new { error = "Fayl bo'sh." });
+        }
+
+        // Validatsiya uchun oqim "seek" qila olishi kerak - kichik fayl, xotiraga o'qiymiz
+        using var buffer = new MemoryStream();
+        await file.CopyToAsync(buffer, ct);
+        buffer.Position = 0;
+
+        var key = await _bookings.UploadPrescriptionAsync(buffer, file.FileName, ct);
+        return FromStatus(key is null ? null : new UploadPrescriptionResult(key, file.FileName), _bookings);
+    }
+
+    /// <summary>Bron retsepti fayli (rasm yoki PDF). Faqat shu bron hamshirasi yoki admin.</summary>
+    [HttpGet("{id:long}")]
+    [Authorize(Policy = PermissionCode.BookingView)]
+    public async Task<IActionResult> Prescription(long id, CancellationToken ct)
+    {
+        var existing = await _bookings.GetByIdAsync(id, ct);
+        if (!_bookings.IsValid)
+        {
+            return FromStatus(existing, _bookings).Result!;
+        }
+
+        if (!CanAccessBooking(existing!))
+        {
+            return Forbid();
+        }
+
+        var file = await _bookings.GetPrescriptionAsync(id, ct);
+        if (file is null)
+        {
+            return FromStatus<object>(null, _bookings).Result!;
+        }
+
+        return File(file.Content, file.ContentType);
     }
 
     /// <summary>Bronlar ro'yxati. Hamshira faqat o'ziga biriktirilganlarini ko'radi; bemorlarga yopiq.</summary>
@@ -118,6 +169,55 @@ public class BookingsController : ApiControllerBase
         }
 
         var result = await _bookings.UpdateStatusAsync(id, request.StatusId, ct);
+        return FromStatus(result, _bookings);
+    }
+
+    /// <summary>
+    /// Qabul paytida bemorga dori berish: ombordan ayiriladi va bron chekiga qo'shiladi.
+    /// Faqat shu bronning hamshirasi yoki Admin.
+    /// </summary>
+    [HttpPost("{id:long}")]
+    [Authorize(Policy = PermissionCode.SessionIssueMedicine)]
+    public async Task<ActionResult<List<BookingMedicineDto>>> AddMedicine(long id, [FromBody] AddBookingMedicineRequest request, CancellationToken ct)
+    {
+        var existing = await _bookings.GetByIdAsync(id, ct);
+        if (!_bookings.IsValid)
+        {
+            return FromStatus<List<BookingMedicineDto>>(null, _bookings);
+        }
+
+        if (!CanAccessBooking(existing!))
+        {
+            return Forbid();
+        }
+
+        var result = await _bookings.AddMedicineAsync(id, request.MedicineId, request.Quantity, ct);
+        return FromStatus(result, _bookings);
+    }
+
+    /// <summary>Xato qo'shilgan dorini olib tashlash (omborga qaytadi). {id} - dori qatori Id'si.</summary>
+    [HttpDelete("{id:long}")]
+    [Authorize(Policy = PermissionCode.SessionIssueMedicine)]
+    public async Task<ActionResult<List<BookingMedicineDto>>> RemoveMedicine(long id, CancellationToken ct)
+    {
+        var bookingId = await _bookings.GetBookingIdOfMedicineAsync(id, ct);
+        if (bookingId is null)
+        {
+            return NotFound(new { error = $"Dori qatori (Id={id}) topilmadi." });
+        }
+
+        var existing = await _bookings.GetByIdAsync(bookingId.Value, ct);
+        if (!_bookings.IsValid)
+        {
+            return FromStatus<List<BookingMedicineDto>>(null, _bookings);
+        }
+
+        if (!CanAccessBooking(existing!))
+        {
+            return Forbid();
+        }
+
+        var result = await _bookings.RemoveMedicineAsync(id, ct);
         return FromStatus(result, _bookings);
     }
 

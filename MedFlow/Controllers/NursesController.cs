@@ -1,5 +1,6 @@
 using MedFlow.Application.Common;
 using MedFlow.Application.Common.Permissions;
+using MedFlow.Application.MedFlowServis.NurseAvailabilityServices;
 using MedFlow.Application.MedFlowServis.NurseServices;
 using MedFlow.Application.MedFlowServis.NurseServices.Concrete;
 using MedFlow.Auth;
@@ -105,6 +106,50 @@ public class NursesController : ApiControllerBase
     public async Task<ActionResult<List<BusySlotDto>>> GetAvailability(int id, [FromQuery] DateTime date, CancellationToken ct)
     {
         var result = await _nurses.GetAvailabilityAsync(id, date, ct);
+        return FromStatus(result, _nurses);
+    }
+
+    // --- Ish jadvali va ta'til (2.2) ---
+
+    [HttpGet("{id:int}")]
+    [Authorize(Roles = RoleGroups.Admin)]
+    public async Task<ActionResult<NurseScheduleResultDto>> Schedule(int id, CancellationToken ct)
+    {
+        var result = await _nurses.GetScheduleAsync(id, ct);
+        return FromStatus(result, _nurses);
+    }
+
+    /// <summary>Haftalik jadvalni to'liq almashtirish. Bo'sh "days" - jadval olib tashlanadi (cheklovsiz).</summary>
+    [HttpPut("{id:int}")]
+    [Authorize(Roles = RoleGroups.Admin)]
+    public async Task<ActionResult<NurseScheduleResultDto>> SetSchedule(int id, [FromBody] SetNurseScheduleRequest request, CancellationToken ct)
+    {
+        var result = await _nurses.SetScheduleAsync(id, request, ct);
+        return FromStatus(result, _nurses);
+    }
+
+    [HttpPost("{id:int}")]
+    [Authorize(Roles = RoleGroups.Admin)]
+    public async Task<ActionResult<NurseScheduleResultDto>> AddLeave(int id, [FromBody] AddNurseLeaveRequest request, CancellationToken ct)
+    {
+        var result = await _nurses.AddLeaveAsync(id, request, ct);
+        return FromStatus(result, _nurses);
+    }
+
+    [HttpDelete("{leaveId:int}")]
+    [Authorize(Roles = RoleGroups.Admin)]
+    public async Task<ActionResult<NurseScheduleResultDto>> DeleteLeave(int leaveId, CancellationToken ct)
+    {
+        var result = await _nurses.DeleteLeaveAsync(leaveId, ct);
+        return FromStatus(result, _nurses);
+    }
+
+    /// <summary>Bron formasi uchun: hamshira shu kuni ishlaydimi va ish vaqti (mehmon ham ko'ra oladi).</summary>
+    [HttpGet("{id:int}")]
+    [AllowAnonymous]
+    public async Task<ActionResult<NurseDayInfo>> DayInfo(int id, [FromQuery] DateOnly date, CancellationToken ct)
+    {
+        var result = await _nurses.GetDayInfoAsync(id, date, ct);
         return FromStatus(result, _nurses);
     }
 }

@@ -25,6 +25,9 @@ public class UnitOfWork : IUnitOfWork
     private IOtpCodeRepository? _otpCodes;
     private IBookingRepository? _bookings;
     private IEnumStatusRepository? _enumStatuses;
+    private IBookingMedicineRepository? _bookingMedicines;
+    private INurseWorkScheduleRepository? _nurseWorkSchedules;
+    private INurseLeaveRepository? _nurseLeaves;
 
     public UnitOfWork(MedFlowDbContext context)
     {
@@ -47,6 +50,9 @@ public class UnitOfWork : IUnitOfWork
     public IOtpCodeRepository OtpCodes => _otpCodes ??= new Repositories.OtpCode.OtpCodeRepository(_context);
     public IBookingRepository Bookings => _bookings ??= new Repositories.Booking.BookingRepository(_context);
     public IEnumStatusRepository EnumStatuses => _enumStatuses ??= new Repositories.EnumStatus.EnumStatusRepository(_context);
+    public IBookingMedicineRepository BookingMedicines => _bookingMedicines ??= new Repositories.BookingMedicine.BookingMedicineRepository(_context);
+    public INurseWorkScheduleRepository NurseWorkSchedules => _nurseWorkSchedules ??= new Repositories.NurseWorkSchedule.NurseWorkScheduleRepository(_context);
+    public INurseLeaveRepository NurseLeaves => _nurseLeaves ??= new Repositories.NurseLeave.NurseLeaveRepository(_context);
 
     public async Task<T> ExecuteInTransactionAsync<T>(Func<Task<T>> action, CancellationToken ct = default)
     {

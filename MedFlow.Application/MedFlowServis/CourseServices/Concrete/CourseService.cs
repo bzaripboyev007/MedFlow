@@ -16,10 +16,13 @@ public class CourseService : StatusGenericHandler, ICourseService
     private readonly IUnitOfWork _uow;
     private readonly INurseAssignmentService _assignment;
 
-    public CourseService(IUnitOfWork uow, INurseAssignmentService assignment)
+    private readonly INotificationSender _notifications;
+
+    public CourseService(IUnitOfWork uow, INurseAssignmentService assignment, INotificationSender notifications)
     {
         _uow = uow;
         _assignment = assignment;
+        _notifications = notifications;
     }
 
     public async Task<CourseDto?> CreateAsync(CreateCourseRequest request, CancellationToken ct = default)
@@ -71,6 +74,13 @@ public class CourseService : StatusGenericHandler, ICourseService
             return null;
         }
 
+        // Istalgan rasm bilan kurs ochilib, hamshira vaqti band qilinmasin
+        if (prescription.VerifiedAt is null)
+        {
+            AddError("Retsept hali hamshira tomonidan tasdiqlanmagan. Tasdiqlangandan keyin kurs ochiladi.");
+            return null;
+        }
+
         var serviceType = await _uow.ServiceTypes.GetByIdAsync(request.ServiceTypeId, ct);
         if (serviceType is null)
         {
@@ -114,7 +124,8 @@ public class CourseService : StatusGenericHandler, ICourseService
         }
 
         var nurse = await _assignment.AssignAsync(
-            patient, request.DesiredNurseGender, sessionTimes, request.AssignmentMode, request.RequestedNurseId, ct);
+            patient, request.DesiredNurseGender, sessionTimes, request.AssignmentMode, request.RequestedNurseId, ct,
+            isHome: request.LocationType == LocationType.Home);
         if (!_assignment.IsValid)
         {
             CombineStatuses(_assignment);
@@ -152,6 +163,20 @@ public class CourseService : StatusGenericHandler, ICourseService
 
         await _uow.Courses.AddAsync(course, ct);
         await _uow.SaveChangesAsync(ct);
+
+        // Bemorga jadval, hamshiraga yangi kurs haqida xabar (Telegram bog'langan bo'lsa)
+        var place = course.LocationType == LocationType.Home
+            ? $"Hamshira uyingizga keladi: {course.Address}"
+            : "Muolaja klinikada.";
+        var schedule = string.Join(", ", times.Select(t => $"{(int)t.TotalHours:00}:{t.Minutes:00}"));
+        await _notifications.NotifyPatientAsync(patient.Id,
+            $"✅ Davolash kursi ochildi (#{course.Id}).\n" +
+            $"Boshlanishi: {course.StartDate:dd.MM.yyyy}, {course.DurationDays} kun, har kuni: {schedule}\n" +
+            $"Jami: {course.TotalSessions} ta seans. Hamshira: {nurse.FullName}\n{place}", ct);
+        await _notifications.NotifyNurseAsync(nurse.Id,
+            $"🆕 Sizga yangi kurs biriktirildi (#{course.Id}): {patient.FullName}, " +
+            $"{course.StartDate:dd.MM.yyyy} dan {course.DurationDays} kun, {schedule}. " +
+            (course.LocationType == LocationType.Home ? $"Uyga: {course.Address}" : "Klinikada"), ct);
 
         return await GetByIdAsync(course.Id, ct);
     }

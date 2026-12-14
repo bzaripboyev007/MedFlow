@@ -18,10 +18,28 @@ public class PharmacyService : StatusGenericHandler, IPharmacyService
 
     public async Task<MedicineDto?> CreateAsync(CreateMedicineRequest request, CancellationToken ct = default)
     {
+        if (!IsValidMedicine(request.Name, request.Price, request.MinStockLevel))
+        {
+            return null;
+        }
+
+        if (request.StockQty < 0)
+        {
+            AddError("Boshlang'ich qoldiq manfiy bo'lishi mumkin emas.");
+            return null;
+        }
+
+        var name = request.Name.Trim();
+        if (await _uow.Medicines.Query().AnyAsync(m => m.Name.ToLower() == name.ToLower(), ct))
+        {
+            AddError($"\"{name}\" omborda allaqachon bor - yangi kelganini \"Kirim\" orqali qo'shing.");
+            return null;
+        }
+
         var medicine = new Medicine
         {
-            Name = request.Name,
-            Unit = request.Unit,
+            Name = name,
+            Unit = string.IsNullOrWhiteSpace(request.Unit) ? "dona" : request.Unit.Trim(),
             Price = request.Price,
             StockQty = request.StockQty,
             MinStockLevel = request.MinStockLevel,
@@ -63,8 +81,13 @@ public class PharmacyService : StatusGenericHandler, IPharmacyService
             return null;
         }
 
-        medicine.Name = request.Name;
-        medicine.Unit = request.Unit;
+        if (!IsValidMedicine(request.Name, request.Price, request.MinStockLevel))
+        {
+            return null;
+        }
+
+        medicine.Name = request.Name.Trim();
+        medicine.Unit = string.IsNullOrWhiteSpace(request.Unit) ? "dona" : request.Unit.Trim();
         medicine.Price = request.Price;
         medicine.MinStockLevel = request.MinStockLevel;
         medicine.ExpiryDate = request.ExpiryDate;
@@ -107,5 +130,28 @@ public class PharmacyService : StatusGenericHandler, IPharmacyService
             .OrderBy(m => m.Name)
             .ProjectTo<MedicineDto>()
             .ToListAsync(ct);
+    }
+
+    private bool IsValidMedicine(string? name, decimal price, int minStockLevel)
+    {
+        if (string.IsNullOrWhiteSpace(name))
+        {
+            AddError("Dori nomini kiriting.");
+            return false;
+        }
+
+        if (price <= 0)
+        {
+            AddError("Narx 0 dan katta bo'lishi kerak.");
+            return false;
+        }
+
+        if (minStockLevel < 0)
+        {
+            AddError("Minimal qoldiq manfiy bo'lishi mumkin emas.");
+            return false;
+        }
+
+        return true;
     }
 }

@@ -1,7 +1,9 @@
 using System.ComponentModel;
+using System.Net;
 using System.Text;
 using System.Text.Json.Serialization;
 using MedFlow.Application;
+using MedFlow.Application.Common;
 using MedFlow.Application.Common.Permissions;
 using MedFlow.Auth;
 using MedFlow.BackgroundServices;
@@ -11,6 +13,7 @@ using MedFlow.Middleware;
 using MedFlow.Serialization;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi.Models;
 using Minio;
@@ -84,8 +87,20 @@ builder.Services.AddMinio(client => client
 builder.Services.AddDataLayerRepository(builder.Configuration);
 builder.Services.AddInfrastructure(builder.Configuration);
 builder.Services.AddApplication();
+// Narxlar uchun yagona manba (yo'l haqi, standart tashrif narxi)
+builder.Services.Configure<PricingOptions>(builder.Configuration.GetSection(PricingOptions.SectionName));
 builder.Services.AddHostedService<MissedSessionSweepService>();
+builder.Services.AddHostedService<ReminderBackgroundService>();
 builder.Services.AddMedFlowRateLimiting();
+
+// nginx/proksi ortida haqiqiy mijoz IP'si X-Forwarded-For'dan olinadi - aks holda rate limit
+// hamma uchun bitta (127.0.0.1) bo'lib qoladi. Proksi shu serverda (loopback) deb hisoblanadi.
+builder.Services.Configure<ForwardedHeadersOptions>(options =>
+{
+    options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
+    options.KnownProxies.Add(IPAddress.Loopback);
+    options.KnownProxies.Add(IPAddress.IPv6Loopback);
+});
 
 var jwtSigningKey = builder.Configuration["Jwt:SigningKey"]
     ?? throw new InvalidOperationException("Jwt:SigningKey topilmadi.");
@@ -122,6 +137,8 @@ builder.Services.AddAuthorization(options =>
 });
 
 var app = builder.Build();
+
+app.UseForwardedHeaders();
 
 // Configure the HTTP request pipeline.
 if (app.Environment.IsDevelopment())

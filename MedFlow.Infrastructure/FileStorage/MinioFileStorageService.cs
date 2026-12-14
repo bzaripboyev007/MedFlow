@@ -60,4 +60,23 @@ public class MinioFileStorageService : IFileStorageService
             .WithObject(storageKey)
             .WithExpiry(_presignedUrlExpirySeconds));
     }
+
+    public async Task<StoredFile?> OpenReadAsync(string storageKey, CancellationToken ct = default)
+    {
+        var buffer = new MemoryStream();
+        try
+        {
+            await _client.GetObjectAsync(new GetObjectArgs()
+                .WithBucket(_bucketName)
+                .WithObject(storageKey)
+                .WithCallbackStream((stream, token) => stream.CopyToAsync(buffer, token)), ct);
+        }
+        catch (Minio.Exceptions.ObjectNotFoundException)
+        {
+            return null;
+        }
+
+        buffer.Position = 0;
+        return new StoredFile(buffer, FileContentTypes.FromKey(storageKey));
+    }
 }

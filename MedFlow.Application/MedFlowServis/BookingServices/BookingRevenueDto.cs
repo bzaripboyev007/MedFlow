@@ -5,6 +5,11 @@ public class BookingRevenueDto
 {
     public decimal ServiceTotal { get; set; }
     public decimal HomeVisitTotal { get; set; }
+
+    /// <summary>Qabul paytida berilgan dorilar tushumi.</summary>
+    public decimal MedicineTotal { get; set; }
+
+    /// <summary>Xizmat + yo'l haqi + dorilar.</summary>
     public decimal Total { get; set; }
     public List<BookingRevenueItemDto> Items { get; set; } = new();
 }
@@ -15,4 +20,5 @@ public class BookingRevenueItemDto
     public string FullName { get; set; } = null!;
     public string ServiceType { get; set; } = null!;
     public decimal TotalPrice { get; set; }
+    public decimal MedicinesTotal { get; set; }
 }

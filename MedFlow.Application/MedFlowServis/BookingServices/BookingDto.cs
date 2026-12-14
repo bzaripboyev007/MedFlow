@@ -3,11 +3,7 @@ using MedFlow.Domain.Entities;
 
 namespace MedFlow.Application.MedFlowServis.BookingServices;
 
-/// <summary>
-/// Bron to'liq ko'rinishi. Maydonlar <see cref="Booking"/> modelidan olinadi (ILinkToEntity):
-/// nomi bir xillari avtomatik, farqlilari <see cref="BookingDtoConfig"/> da.
-/// </summary>
-public class BookingDto : BaseListDto<long>, ILinkToEntity<Booking>, IHaveStatusId
+public class BookingDto : BaseListDto<long>, ILinkToEntity<Booking>, IHaveStatusId, IHaveBookingMedicines
 {
     // Id - BaseListDto'da.
     public string FullName { get; set; } = null!;
@@ -20,12 +16,23 @@ public class BookingDto : BaseListDto<long>, ILinkToEntity<Booking>, IHaveStatus
     public string NurseName { get; set; } = null!;
     public string BookingDate { get; set; } = null!;
     public string BookingTime { get; set; } = null!;
-    public string? PrescriptionFile { get; set; }
-    public string? PrescriptionUrl { get; set; }
+    /// <summary>Retsept biriktirilganmi. Faylning o'zi: GET /Bookings/Prescription/{id} (egalik tekshiruvi bilan).</summary>
+    public bool HasPrescription { get; set; }
     public int StatusId { get; set; }
 
     /// <summary>Holat nomi ADM.ENUM_STATUS spravochnigidan (NAME_UZ): "Yangi", "Jarayonda", ...</summary>
     public string Status { get; set; } = null!;
     public decimal TotalPrice { get; set; }
     public DateTimeOffset CreatedAt { get; set; }
+
+    /// <summary>Qabul paytida berilgan dorilar (servisda alohida so'rov bilan to'ldiriladi).</summary>
+    [IgnoreMap]
+    public List<BookingMedicineDto> Medicines { get; set; } = new();
+
+    /// <summary>Dorilar jami narxi.</summary>
+    [IgnoreMap]
+    public decimal MedicinesTotal { get; set; }
+
+    /// <summary>Bemor to'laydigan jami: xizmat (TotalPrice) + dorilar.</summary>
+    public decimal GrandTotal => TotalPrice + MedicinesTotal;
 }

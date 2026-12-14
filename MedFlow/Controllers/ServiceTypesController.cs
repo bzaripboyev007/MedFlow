@@ -1,8 +1,10 @@
+using MedFlow.Application.Common;
 using MedFlow.Application.Common.Permissions;
 using MedFlow.Application.MedFlowServis.ServiceTypeServices;
 using MedFlow.Application.MedFlowServis.ServiceTypeServices.Concrete;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.Extensions.Options;
 
 namespace MedFlow.Controllers;
 
@@ -11,11 +13,18 @@ namespace MedFlow.Controllers;
 public class ServiceTypesController : ApiControllerBase
 {
     private readonly IServiceTypeService _serviceTypes;
+    private readonly PricingOptions _pricing;
 
-    public ServiceTypesController(IServiceTypeService serviceTypes)
+    public ServiceTypesController(IServiceTypeService serviceTypes, IOptions<PricingOptions> pricing)
     {
         _serviceTypes = serviceTypes;
+        _pricing = pricing.Value;
     }
+
+    /// <summary>Narxlar (yo'l haqi, standart tashrif narxi) - frontend o'zida nusxa saqlamasin.</summary>
+    [HttpGet]
+    [AllowAnonymous]
+    public ActionResult<PricingOptions> Pricing() => Ok(_pricing);
 
     [HttpPost]
     [Authorize(Policy = PermissionCode.ServiceTypeCreate)]

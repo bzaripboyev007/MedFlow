@@ -16,3 +16,6 @@ tools/minio-data/
 
 # Build loglari
 *.log
+
+# Dev: mahalliy diskdagi yuklangan retseptlar (FileStorage:Provider=Local)
+MedFlow/uploads/

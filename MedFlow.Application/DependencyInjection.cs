@@ -9,6 +9,7 @@ using MedFlow.Application.MedFlowServis.OtpServices.Concrete;
 using MedFlow.Application.MedFlowServis.PatientServices.Concrete;
 using MedFlow.Application.MedFlowServis.PaymentServices.Concrete;
 using MedFlow.Application.MedFlowServis.PharmacyServices.Concrete;
+using MedFlow.Application.MedFlowServis.ReminderServices.Concrete;
 using MedFlow.Application.MedFlowServis.PrescriptionServices.Concrete;
 using MedFlow.Application.MedFlowServis.ServiceTypeServices.Concrete;
 using MedFlow.Application.MedFlowServis.EnumStatusServices.Concrete;
@@ -38,6 +39,7 @@ public static class DependencyInjection
         services.AddScoped<IOtpService, OtpService>();
         services.AddScoped<IBookingService, BookingService>();
         services.AddScoped<IDashboardService, DashboardService>();
+        services.AddScoped<IReminderService, ReminderService>();
 
 
         return services;

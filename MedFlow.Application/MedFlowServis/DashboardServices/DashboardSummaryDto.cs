@@ -8,5 +8,16 @@ public class DashboardSummaryDto
     public int ActiveNursesCount { get; set; }
     public int TotalNursesCount { get; set; }
     public int LowStockCount { get; set; }
+    /// <summary>Bronlardan kutilayotgan tushum (xizmat + yo'l + berilgan dorilar).</summary>
     public decimal TodayRevenue { get; set; }
+
+    // Kurslar (seanslar) - tizimning asosiy qismi
+    /// <summary>Shu kunga rejalashtirilgan seanslar (bekor qilinganlarsiz).</summary>
+    public int TodaySessionsCount { get; set; }
+    public int TodaySessionsDoneCount { get; set; }
+    public int TodayMissedCount { get; set; }
+    public int ActiveCoursesCount { get; set; }
+
+    /// <summary>Shu kuni kurslar uchun haqiqatda olingan pul (Payments).</summary>
+    public decimal TodayPaymentsTotal { get; set; }
 }

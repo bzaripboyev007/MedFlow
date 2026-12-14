@@ -8,7 +8,7 @@ namespace MedFlow.Controllers;
 
 [ApiController]
 [Route("[controller]/[action]")]
-[Authorize(Policy = PermissionCode.MedicineManage)]
+[Authorize(Policy = PermissionCode.MedicineView)]
 public class MedicinesController : ApiControllerBase
 {
     private readonly IPharmacyService _pharmacy;
@@ -19,6 +19,7 @@ public class MedicinesController : ApiControllerBase
     }
 
     [HttpPost]
+    [Authorize(Policy = PermissionCode.MedicineManage)]
     public async Task<ActionResult<MedicineDto>> Create([FromBody] CreateMedicineRequest request, CancellationToken ct)
     {
         var result = await _pharmacy.CreateAsync(request, ct);
@@ -45,6 +46,7 @@ public class MedicinesController : ApiControllerBase
     }
 
     [HttpPut("{id:int}")]
+    [Authorize(Policy = PermissionCode.MedicineManage)]
     public async Task<ActionResult<MedicineDto>> Update(int id, [FromBody] UpdateMedicineRequest request, CancellationToken ct)
     {
         var result = await _pharmacy.UpdateAsync(id, request, ct);
@@ -52,6 +54,7 @@ public class MedicinesController : ApiControllerBase
     }
 
     [HttpPost("{id:int}")]
+    [Authorize(Policy = PermissionCode.MedicineManage)]
     public async Task<ActionResult<MedicineDto>> StockIn(int id, [FromBody] StockInRequest request, CancellationToken ct)
     {
         var result = await _pharmacy.StockInAsync(id, request.Quantity, ct);

@@ -17,4 +17,10 @@ public class WalletEntryDto : BaseListDto<long>, ILinkToEntity<PatientMedicineWa
     public int RemainingQty { get; set; }
     public WalletSource Source { get; set; }
     public DateTimeOffset PurchasedAt { get; set; }
+
+    /// <summary>Kurs tugagach qoldiq bilan nima qilingan (null - hal qilinmagan).</summary>
+    public WalletLeftoverAction? SettleAction { get; set; }
+    public int SettledQty { get; set; }
+    public long? SettledCourseId { get; set; }
+    public DateTimeOffset? SettledAt { get; set; }
 }

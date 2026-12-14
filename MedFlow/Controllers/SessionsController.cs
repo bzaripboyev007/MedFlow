@@ -1,3 +1,4 @@
+using MedFlow.Application.Common;
 using MedFlow.Application.Common.Permissions;
 using MedFlow.Application.MedFlowServis.PatientServices.Concrete;
 using MedFlow.Application.MedFlowServis.SessionServices;
@@ -20,6 +21,21 @@ public class SessionsController : ApiControllerBase
     {
         _sessions = sessions;
         _patients = patients;
+    }
+
+    /// <summary>
+    /// "Bugungi tashriflarim" - hamshiraning shu kundagi seans va bronlari vaqt bo'yicha, manzil va
+    /// xarita havolasi bilan. date berilmasa - bugun. Faqat hamshira o'zi uchun.
+    /// </summary>
+    [HttpGet]
+    public async Task<ActionResult<List<NurseDayItemDto>>> MyDay([FromQuery] DateOnly? date, CancellationToken ct)
+    {
+        if (!User.IsNurse() || User.GetLinkedNurseId() is not int nurseId)
+        {
+            return Forbid();
+        }
+
+        return Ok(await _sessions.GetNurseDayAsync(nurseId, date ?? ClinicClock.Today, ct));
     }
 
     [HttpGet("{id:long}")]

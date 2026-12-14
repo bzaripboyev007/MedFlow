@@ -25,6 +25,9 @@ public class MedFlowDbContext : DbContext
     public DbSet<OtpCode> OtpCodes => Set<OtpCode>();
     public DbSet<Booking> Bookings => Set<Booking>();
     public DbSet<EnumStatus> EnumStatuses => Set<EnumStatus>();
+    public DbSet<BookingMedicine> BookingMedicines => Set<BookingMedicine>();
+    public DbSet<NurseWorkSchedule> NurseWorkSchedules => Set<NurseWorkSchedule>();
+    public DbSet<NurseLeave> NurseLeaves => Set<NurseLeave>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

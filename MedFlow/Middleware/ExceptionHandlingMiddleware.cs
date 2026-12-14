@@ -1,5 +1,6 @@
 using System.Net;
 using System.Text.Json;
+using Microsoft.EntityFrameworkCore;
 
 namespace MedFlow.Middleware;
 
@@ -23,6 +24,13 @@ public class ExceptionHandlingMiddleware
         catch (OperationCanceledException) when (context.RequestAborted.IsCancellationRequested)
         {
             // Klient so'rovni o'zi uzgan (sahifa yopildi/qayta yuklandi) - bu server xatosi emas.
+        }
+        catch (DbUpdateConcurrencyException ex) when (!context.Response.HasStarted)
+        {
+            // Dori qoldig'i (xmin) shu paytda boshqa so'rov tomonidan o'zgartirilgan - hech narsa saqlanmadi
+            _logger.LogWarning(ex, "Bir vaqtdagi o'zgartirish to'qnashuvi: {Path}", context.Request.Path);
+            await WriteProblemAsync(context, HttpStatusCode.Conflict,
+                "Ma'lumot shu paytda boshqa foydalanuvchi tomonidan o'zgartirildi (masalan, dori qoldig'i). Qaytadan urinib ko'ring.");
         }
         catch (Exception ex)
         {

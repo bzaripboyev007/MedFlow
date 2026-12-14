@@ -13,6 +13,9 @@ public static class PermissionCode
     public const string SessionComplete = "Session.Complete";
     public const string SessionMarkMissed = "Session.MarkMissed";
     public const string SessionIssueMedicine = "Session.IssueMedicine";
+    /// <summary>Dorilar ro'yxati va qoldig'ini ko'rish (hamshira ham).</summary>
+    public const string MedicineView = "Medicine.View";
+    /// <summary>Dori qo'shish, narxni o'zgartirish, omborga kirim - faqat dorixonachi/admin.</summary>
     public const string MedicineManage = "Medicine.Manage";
     public const string WalletPurchase = "Wallet.Purchase";
     public const string ServiceTypeCreate = "ServiceType.Create";
@@ -31,6 +34,7 @@ public static class PermissionCode
         SessionComplete,
         SessionMarkMissed,
         SessionIssueMedicine,
+        MedicineView,
         MedicineManage,
         WalletPurchase,
         ServiceTypeCreate,

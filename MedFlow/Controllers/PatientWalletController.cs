@@ -47,6 +47,19 @@ public class PatientWalletController : ApiControllerBase
     }
 
     /// <summary>
+    /// Kurs tugagach bemor shkafida qolgan (dorixonadan olingan) dorilarni hal qilish:
+    /// <c>{"action":1}</c> - omborga qaytarish, <c>{"action":2}</c> - bemorga berish (to'lovga qo'shiladi).
+    /// Kurs to'lovi (Payments/CreateForCourse) shundan keyin yaratiladi. Faqat dorixonachi/admin.
+    /// </summary>
+    [HttpPost("{courseId:long}")]
+    [Authorize(Policy = PermissionCode.WalletPurchase)]
+    public async Task<ActionResult<List<WalletEntryDto>>> SettleLeftovers(long courseId, [FromBody] SettleLeftoversRequest request, CancellationToken ct)
+    {
+        var result = await _wallet.SettleLeftoversAsync(courseId, request.Action, ct);
+        return FromStatus(result, _wallet);
+    }
+
+    /// <summary>
     /// Egalik tekshiruvi (IDOR himoyasi): Admin - hammasi; hamshira - faqat o'ziga biriktirilgan bemor;
     /// bemor - faqat o'zi yoki farzandi. Ilgari hamshira istalgan bemor shkafini ko'ra olardi.
     /// </summary>

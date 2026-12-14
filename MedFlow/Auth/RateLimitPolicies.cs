@@ -16,6 +16,9 @@ public static class RateLimitPolicies
     /// <summary>Anonim onlayn bron yaratish.</summary>
     public const string PublicBooking = "public-booking";
 
+    /// <summary>Anonim bron retsepti yuklash (fayl qayta tanlansa ham yetarli, lekin disk to'ldirilmasin).</summary>
+    public const string PublicUpload = "public-upload";
+
     public static IServiceCollection AddMedFlowRateLimiting(this IServiceCollection services)
     {
         return services.AddRateLimiter(options =>
@@ -29,6 +32,10 @@ public static class RateLimitPolicies
             options.AddPolicy(PublicBooking, context => RateLimitPartition.GetFixedWindowLimiter(
                 ClientKey(context),
                 _ => new FixedWindowRateLimiterOptions { PermitLimit = 5, Window = TimeSpan.FromMinutes(10), QueueLimit = 0 }));
+
+            options.AddPolicy(PublicUpload, context => RateLimitPartition.GetFixedWindowLimiter(
+                ClientKey(context),
+                _ => new FixedWindowRateLimiterOptions { PermitLimit = 10, Window = TimeSpan.FromMinutes(10), QueueLimit = 0 }));
         });
     }
 

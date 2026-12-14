@@ -1,3 +1,4 @@
+using MedFlow.Application.Common.Interfaces;
 using StatusGeneric;
 
 namespace MedFlow.Application.MedFlowServis.BookingServices.Concrete;
@@ -5,6 +6,12 @@ namespace MedFlow.Application.MedFlowServis.BookingServices.Concrete;
 public interface IBookingService : IStatusGeneric
 {
     Task<BookingDto?> CreateAsync(CreateBookingRequest request, CancellationToken ct = default);
+
+    /// <summary>Bron retseptini tekshirib fayl xotirasiga saqlaydi. Qaytaradi - fayl kaliti (Create'da PrescriptionFile).</summary>
+    Task<string?> UploadPrescriptionAsync(Stream content, string fileName, CancellationToken ct = default);
+
+    /// <summary>Bron retsepti faylini o'qiydi (eski Base64 yozuvlarni ham - ularni fayl xotirasiga ko'chiradi).</summary>
+    Task<StoredFile?> GetPrescriptionAsync(long bookingId, CancellationToken ct = default);
     Task<List<BookingDto>> ListAsync(int? nurseId = null, CancellationToken ct = default);
 
     /// <summary>
@@ -20,4 +27,16 @@ public interface IBookingService : IStatusGeneric
 
     /// <summary>Berilgan kun ("yyyy-MM-dd") tushumi. Bekor qilingan bronlar hisobga kirmaydi. Sana berilmasa - bugun.</summary>
     Task<BookingRevenueDto?> GetRevenueAsync(string? date, CancellationToken ct = default);
+
+    /// <summary>
+    /// Qabul paytida bemorga dori beradi: ombordan ayiradi va bronga yozadi. Faqat "Kelgan"/"Jarayonda" bronga.
+    /// Qaytaradi - bronning yangilangan dorilar ro'yxati.
+    /// </summary>
+    Task<List<BookingMedicineDto>?> AddMedicineAsync(long bookingId, int medicineId, int quantity, CancellationToken ct = default);
+
+    /// <summary>Xato qo'shilgan dorini olib tashlaydi va omborga qaytaradi. Qaytaradi - bronning dorilari.</summary>
+    Task<List<BookingMedicineDto>?> RemoveMedicineAsync(long itemId, CancellationToken ct = default);
+
+    /// <summary>Dori qatori qaysi bronga tegishli (egalikni tekshirish uchun). Topilmasa - null.</summary>
+    Task<long?> GetBookingIdOfMedicineAsync(long itemId, CancellationToken ct = default);
 }

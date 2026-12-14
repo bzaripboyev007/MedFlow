@@ -61,7 +61,10 @@ public partial class Booking : IHaveIdProp<long>
     [StringLength(300)]
     public string PrescriptionFile { get; set; }
 
-    /// <summary>Retsept rasmi Base64 data URL sifatida (MVP; keyinchalik fayl xranilishiga ko'chirish mumkin).</summary>
+    /// <summary>
+    /// ESKIRGAN: eski bronlarda retsept Base64 data URL sifatida. Yangi bronlar faylni xotiraga saqlaydi
+    /// (PrescriptionFile = fayl kaliti); eskilari birinchi ochilganda ko'chiriladi va bu ustun tozalanadi.
+    /// </summary>
     [Column("PRESCRIPTION_URL", TypeName = "text")]
     public string PrescriptionUrl { get; set; }
 
@@ -76,6 +79,10 @@ public partial class Booking : IHaveIdProp<long>
     [Column("CREATED_AT")]
     public DateTimeOffset CreatedAt { get; set; }
 
+    /// <summary>Tashrifdan oldingi Telegram eslatma yuborilgan vaqt (ikki marta yubormaslik uchun).</summary>
+    [Column("REMINDER_SENT_AT")]
+    public DateTimeOffset? ReminderSentAt { get; set; }
+
     /// <summary>
     /// Admin o'chirgan bron (soft delete). Bemor, hamshira ro'yxatlarida ko'rinmaydi,
     /// lekin asl STATUS saqlanadi va dashboard / tushum hisobotiga kiraveradi.
@@ -88,6 +95,10 @@ public partial class Booking : IHaveIdProp<long>
 
     [ForeignKey(nameof(NurseId))]
     public virtual Nurse Nurse { get; set; } = null!;
+
+    /// <summary>Qabul paytida berilgan dorilar (bemor chekida xizmat narxiga qo'shiladi).</summary>
+    [InverseProperty(nameof(BookingMedicine.Booking))]
+    public virtual ICollection<BookingMedicine> Medicines { get; set; } = new HashSet<BookingMedicine>();
 
     /// <summary>Holat spravochnigi (ADM.ENUM_STATUS) - STATUS_ID orqali.</summary>
     [ForeignKey(nameof(StatusId))]

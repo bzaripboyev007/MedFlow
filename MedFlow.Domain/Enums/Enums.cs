@@ -30,7 +30,13 @@ public enum CourseStatus
 public enum SessionStatus
 {
     Pending = 1,
+    /// <summary>"Keldim" bosildi = muolaja boshlandi. Alohida "boshladim" bosqichi yo'q.</summary>
     Arrived = 2,
+
+    /// <summary>
+    /// Ishlatilmaydi: hech bir endpoint bu holatni qo'ymaydi ("Keldim" = boshlandi, ya'ni Arrived).
+    /// Bazadagi qiymat (3) bilan moslik uchun qoldirilgan - yangi kodda o'rnatmang.
+    /// </summary>
     InProgress = 3,
     Done = 4,
     Missed = 5,
@@ -44,6 +50,15 @@ public enum WalletSource
 {
     Pharmacy = 1,
     External = 2
+}
+
+/// <summary>Kurs tugagach shkafda qolgan (dorixonadan olingan) dori bilan nima qilinadi.</summary>
+public enum WalletLeftoverAction
+{
+    /// <summary>Ochilmagan - omborga qaytadi, pul olinmaydi.</summary>
+    ReturnToStock = 1,
+    /// <summary>Bemor olib ketadi - narxi kurs to'loviga qo'shiladi.</summary>
+    GiveToPatient = 2
 }
 
 public enum IssueSource
@@ -71,5 +86,8 @@ public enum UserRole
     Patient = 1,
     PediatricNurse = 2,
     AdultNurse = 3,
-    Admin = 4
+    Admin = 4,
+
+    /// <summary>Dorixonachi/kassir: dori narxi, omborga kirim, to'lov qabul qilish.</summary>
+    Pharmacist = 5
 }

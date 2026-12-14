@@ -13,5 +13,7 @@ public class BookingDtoConfig : PerDtoConfig<BookingDto, Booking>
         cfg => cfg
             .ForMember(x => x.NurseName, x => x.MapFrom(ent => ent.Nurse != null ? ent.Nurse.FullName : ""))
             .ForMember(x => x.Status, x => x.MapFrom(ent => ent.Status != null ? ent.Status.NameUz : ""))
+            // Og'ir Base64 ustunning o'zi o'qilmaydi - faqat bor-yo'qligi
+            .ForMember(x => x.HasPrescription, x => x.MapFrom(ent => ent.PrescriptionFile != null || ent.PrescriptionUrl != null))
         ;
 }

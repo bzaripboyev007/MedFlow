@@ -1,6 +1,7 @@
 using System.Globalization;
 using MedFlow.Application.Common;
 using MedFlow.Application.Common.Interfaces;
+using MedFlow.Domain.Enums;
 using Microsoft.EntityFrameworkCore;
 using StatusGeneric;
 
@@ -73,8 +74,25 @@ public class DashboardService : StatusGenericHandler, IDashboardService
         var dayBookings = _uow.Bookings.Query()
             .Where(b => b.BookingDate == dayText);
 
+        // Seans vaqti "devor soati" (+00:00 offset bilan mahalliy vaqt) - kun chegarasi ham shunday.
+        var dayStart = new DateTimeOffset(day.ToDateTime(TimeOnly.MinValue), TimeSpan.Zero);
+        var dayEnd = dayStart.AddDays(1);
+        var daySessions = _uow.Sessions.Query()
+            .Where(s => s.ScheduledAt >= dayStart && s.ScheduledAt < dayEnd && s.Status != SessionStatus.Cancelled);
+
+        // PaidAt esa haqiqiy UTC'da saqlanadi - mahalliy kun chegarasini UTC'ga suramiz.
+        var paidFrom = dayStart - ClinicClock.UtcOffset;
+        var paidTo = dayEnd - ClinicClock.UtcOffset;
+
         return new DashboardSummaryDto
         {
+            TodaySessionsCount = await daySessions.CountAsync(ct),
+            TodaySessionsDoneCount = await daySessions.CountAsync(s => s.Status == SessionStatus.Done, ct),
+            TodayMissedCount = await daySessions.CountAsync(s => s.Status == SessionStatus.Missed, ct),
+            ActiveCoursesCount = await _uow.Courses.Query().CountAsync(c => c.Status == CourseStatus.Active, ct),
+            TodayPaymentsTotal = await _uow.Payments.Query()
+                .Where(p => p.PaidAt >= paidFrom && p.PaidAt < paidTo)
+                .SumAsync(p => p.TotalAmount, ct),
             TodayBookingsCount = await dayBookings.CountAsync(ct),
             PatientsCount = await _uow.Patients.Query().CountAsync(ct),
             ActiveNursesCount = await _uow.Nurses.Query().CountAsync(n => n.IsActive, ct),
@@ -82,9 +100,14 @@ public class DashboardService : StatusGenericHandler, IDashboardService
             // MedicineDto.IsLowStock bilan bir xil qoida.
             LowStockCount = await _uow.Medicines.Query().CountAsync(m => m.StockQty <= m.MinStockLevel, ct),
             // Bookings/Revenue bilan bir xil: bekor qilingan bron tushum emas.
+            // Xizmat + yo'l haqi + qabul paytida berilgan dorilar. Ikki alohida oddiy SUM -
+            // agregat ichida agregat (SUM(... + SUM(...))) SQL'ga xavfsiz o'girilmaydi.
             TodayRevenue = await dayBookings
-                .Where(b => b.StatusId != StatusIdConst.CANCELED)
-                .SumAsync(b => b.TotalPrice, ct)
+                               .Where(b => b.StatusId != StatusIdConst.CANCELED)
+                               .SumAsync(b => b.TotalPrice, ct)
+                           + await _uow.BookingMedicines.Query()
+                               .Where(m => m.Booking.BookingDate == dayText && m.Booking.StatusId != StatusIdConst.CANCELED)
+                               .SumAsync(m => m.TotalPrice, ct)
         };
     }
 }

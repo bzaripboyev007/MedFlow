@@ -42,6 +42,10 @@ public partial class Session : IHaveIdProp<long>
     [Column("STATUS")]
     public SessionStatus Status { get; set; }
 
+    /// <summary>Seansdan oldingi Telegram eslatma yuborilgan vaqt (ikki marta yubormaslik uchun). Surilganda tozalanadi.</summary>
+    [Column("REMINDER_SENT_AT")]
+    public DateTimeOffset? ReminderSentAt { get; set; }
+
     [Column("NOTES")]
     [StringLength(1000)]
     public string Notes { get; set; }

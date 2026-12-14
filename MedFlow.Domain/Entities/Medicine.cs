@@ -40,6 +40,14 @@ public partial class Medicine : IHaveIdProp<int>
     [Column("EXPIRY_DATE", TypeName = "DATE")]
     public DateTime ExpiryDate { get; set; }
 
+    /// <summary>
+    /// PostgreSQL tizim ustuni xmin - concurrency token. Ikki hamshira bir vaqtda oxirgi dorini bersa,
+    /// ikkinchisining SaveChanges'i DbUpdateConcurrencyException beradi (qoldiq manfiy bo'lmaydi).
+    /// </summary>
+    // Npgsql: [Timestamp] uint avtomatik ravishda xmin tizim ustuniga bog'lanadi (yangi ustun yaratilmaydi)
+    [Timestamp]
+    public uint Version { get; set; }
+
     [InverseProperty(nameof(PatientMedicineWallet.Medicine))]
     public virtual ICollection<PatientMedicineWallet> WalletEntries { get; set; }
     [InverseProperty(nameof(MedicineIssue.Medicine))]

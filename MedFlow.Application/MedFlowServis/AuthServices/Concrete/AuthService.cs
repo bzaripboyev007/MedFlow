@@ -367,6 +367,7 @@ public class AuthService : StatusGenericHandler, IAuthService
         UserRole.Patient => "Patient",
         UserRole.PediatricNurse or UserRole.AdultNurse => "Nurse",
         UserRole.Admin => "Admin",
+        UserRole.Pharmacist => "Pharmacist",
         _ => "Unknown"
     };
 }

@@ -16,5 +16,6 @@ public interface INurseAssignmentService : IStatusGeneric
         IReadOnlyList<DateTimeOffset> sessionTimes,
         AssignmentMode mode,
         int? requestedNurseId,
-        CancellationToken ct = default);
+        CancellationToken ct = default,
+        bool isHome = false);
 }

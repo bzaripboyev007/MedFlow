@@ -15,21 +15,42 @@ public class NurseAvailabilityService : INurseAvailabilityService
         _uow = uow;
     }
 
-    public async Task<bool> IsAvailableForAllAsync(int nurseId, IEnumerable<DateTimeOffset> times, CancellationToken ct = default, long? excludeCourseId = null)
+    /// <summary>Band vaqt: boshlanishi va uyga tashrifmi (uyga bo'lsa yo'l vaqti qo'shiladi).</summary>
+    private readonly record struct BusySlot(DateTimeOffset Start, bool IsHome);
+
+    /// <summary>
+    /// Bitta tashrif hamshira vaqtini qancha egallaydi: muolaja (30 daq) + uyga bo'lsa yo'l (40 daq).
+    /// Masalan, 10:00 da Chilonzorda uyga tashrif bo'lsa, hamshira 11:10 gacha boshqa joyga ulgurmaydi.
+    /// </summary>
+    private static TimeSpan SlotLength(bool isHome) =>
+        TimeSpan.FromMinutes(SchedulingConstants.DefaultSessionDurationMinutes
+                             + (isHome ? SchedulingConstants.HomeVisitTravelBufferMinutes : 0));
+
+    public async Task<bool> IsAvailableForAllAsync(
+        int nurseId,
+        IEnumerable<DateTimeOffset> times,
+        CancellationToken ct = default,
+        long? excludeCourseId = null,
+        bool newIsHome = false)
     {
-        var duration = TimeSpan.FromMinutes(SchedulingConstants.DefaultSessionDurationMinutes);
+        var timeList = times as IReadOnlyCollection<DateTimeOffset> ?? times.ToList();
 
-        var busyStarts = await GetBusyStartsAsync(nurseId, ct, excludeCourseId: excludeCourseId);
-
-        foreach (var time in times)
+        // Avval ish jadvali va ta'til: ishlamaydigan vaqtga tashrif qo'yilmaydi
+        if (await GetWorkTimeProblemAsync(nurseId, timeList, ct) is not null)
         {
-            var newFrom = time;
-            var newTo = time + duration;
+            return false;
+        }
 
-            foreach (var busyFrom in busyStarts)
+        var busy = await GetBusySlotsInternalAsync(nurseId, ct, excludeCourseId: excludeCourseId);
+        var newLength = SlotLength(newIsHome);
+
+        foreach (var time in timeList)
+        {
+            foreach (var slot in busy)
             {
-                var busyTo = busyFrom + duration;
-                var overlaps = newFrom < busyTo && busyFrom < newTo;
+                // Ikkalasidan biri uyga bo'lsa, yo'l vaqti ikki tomonga ham ta'sir qiladi:
+                // band tashrifdan keyin yo'lga, yangi tashrifdan keyin ham yo'lga vaqt kerak.
+                var overlaps = time < slot.Start + SlotLength(slot.IsHome) && slot.Start < time + newLength;
                 if (overlaps)
                 {
                     return false;
@@ -40,28 +61,121 @@ public class NurseAvailabilityService : INurseAvailabilityService
         return true;
     }
 
+    public async Task<string?> GetWorkTimeProblemAsync(int nurseId, IEnumerable<DateTimeOffset> times, CancellationToken ct = default)
+    {
+        var timeList = times.ToList();
+        if (timeList.Count == 0)
+        {
+            return null;
+        }
+
+        var minDate = timeList.Min(t => t.Date);
+        var maxDate = timeList.Max(t => t.Date);
+
+        var leaves = await _uow.NurseLeaves.Query()
+            .Where(l => l.NurseId == nurseId && l.FromDate <= maxDate && l.ToDate >= minDate)
+            .ToListAsync(ct);
+
+        var schedule = await _uow.NurseWorkSchedules.Query()
+            .Where(w => w.NurseId == nurseId)
+            .ToListAsync(ct);
+
+        foreach (var time in timeList)
+        {
+            var date = time.Date;
+            var leave = leaves.FirstOrDefault(l => date >= l.FromDate.Date && date <= l.ToDate.Date);
+            if (leave is not null)
+            {
+                var reason = string.IsNullOrWhiteSpace(leave.Reason) ? "ta'til" : leave.Reason.Trim();
+                return $"Hamshira {date:dd.MM.yyyy} kuni ishlamaydi ({reason}: {leave.FromDate:dd.MM} - {leave.ToDate:dd.MM}).";
+            }
+
+            // Jadval umuman belgilanmagan bo'lsa - cheklov yo'q (eski hamshiralar uchun moslik)
+            if (schedule.Count == 0)
+            {
+                continue;
+            }
+
+            var day = ToIsoDay(time.DayOfWeek);
+            var minute = (int)time.TimeOfDay.TotalMinutes;
+            var work = schedule.FirstOrDefault(w => w.DayOfWeek == day);
+            if (work is null)
+            {
+                return $"Hamshira {date:dd.MM.yyyy} ({DayName(day)}) kuni ishlamaydi.";
+            }
+
+            if (minute < work.StartMinutes || minute + SchedulingConstants.DefaultSessionDurationMinutes > work.EndMinutes)
+            {
+                return $"Hamshiraning {DayName(day)} kungi ish vaqti: {FormatMinutes(work.StartMinutes)} - {FormatMinutes(work.EndMinutes)}. " +
+                       "Shu oraliqdagi vaqtni tanlang.";
+            }
+        }
+
+        return null;
+    }
+
+    public async Task<NurseDayInfo> GetDayInfoAsync(int nurseId, DateOnly day, CancellationToken ct = default)
+    {
+        var date = day.ToDateTime(TimeOnly.MinValue);
+        var leave = await _uow.NurseLeaves.Query()
+            .Where(l => l.NurseId == nurseId && l.FromDate <= date && l.ToDate >= date)
+            .Select(l => new { l.Reason })
+            .FirstOrDefaultAsync(ct);
+
+        var schedule = await _uow.NurseWorkSchedules.Query()
+            .Where(w => w.NurseId == nurseId)
+            .ToListAsync(ct);
+
+        var work = schedule.FirstOrDefault(w => w.DayOfWeek == ToIsoDay(day.DayOfWeek));
+
+        return new NurseDayInfo
+        {
+            OnLeave = leave is not null,
+            LeaveReason = leave?.Reason,
+            HasSchedule = schedule.Count > 0,
+            IsWorkingDay = leave is null && (schedule.Count == 0 || work is not null),
+            Start = work is null ? null : FormatMinutes(work.StartMinutes),
+            End = work is null ? null : FormatMinutes(work.EndMinutes)
+        };
+    }
+
+    /// <summary>.NET: Yakshanba = 0; ISO: Dushanba = 1 ... Yakshanba = 7.</summary>
+    public static int ToIsoDay(DayOfWeek day) => ((int)day + 6) % 7 + 1;
+
+    public static string FormatMinutes(int minutes) => $"{minutes / 60:00}:{minutes % 60:00}";
+
+    private static string DayName(int isoDay) => isoDay switch
+    {
+        1 => "dushanba",
+        2 => "seshanba",
+        3 => "chorshanba",
+        4 => "payshanba",
+        5 => "juma",
+        6 => "shanba",
+        _ => "yakshanba"
+    };
+
     public async Task<List<(DateTimeOffset From, DateTimeOffset To)>> GetBusySlotsAsync(int nurseId, DateTime date, CancellationToken ct = default)
     {
-        var duration = TimeSpan.FromMinutes(SchedulingConstants.DefaultSessionDurationMinutes);
         // Query'dan "...Z" bilan kelgan sana Kind=Local bo'lib qoladi va nol offset bilan
         // DateTimeOffset yaratishda ArgumentException (500) beradi - Kind'ni olib tashlaymiz.
         var dayStart = new DateTimeOffset(DateTime.SpecifyKind(date.Date, DateTimeKind.Unspecified), TimeSpan.Zero);
         var dayEnd = dayStart.AddDays(1);
 
-        var busyStarts = await GetBusyStartsAsync(nurseId, ct, dayStart, dayEnd);
+        var busy = await GetBusySlotsInternalAsync(nurseId, ct, dayStart, dayEnd);
 
-        return busyStarts
-            .OrderBy(s => s)
-            .Select(s => (From: s, To: s + duration))
+        return busy
+            .OrderBy(s => s.Start)
+            .Select(s => (From: s.Start, To: s.Start + SlotLength(s.IsHome)))
             .ToList();
     }
 
     /// <summary>
-    /// Hamshira vaqtini band qiladigan boshlanish nuqtalari: faol seanslar va faol bronlar.
+    /// Hamshira vaqtini band qiladigan tashriflar: faol seanslar va faol bronlar.
     /// Ilgari faqat seanslar hisobga olinardi (X-8); bronlar "Yakunlandi"/"Bekor qilindi"
-    /// bo'lmasa hamshira vaqtini band qiladi.
+    /// bo'lmasa hamshira vaqtini band qiladi. Har biri uchun uyga tashrifmi - ham olinadi.
     /// </summary>
-    private async Task<List<DateTimeOffset>> GetBusyStartsAsync(
+    private async Task<List<BusySlot>> GetBusySlotsInternalAsync(
         int nurseId,
         CancellationToken ct,
         DateTimeOffset? dayStart = null,
@@ -82,6 +196,8 @@ public class NurseAvailabilityService : INurseAvailabilityService
 
         if (dayStart is { } from && dayEnd is { } to)
         {
+            // Oldingi kun kechqurungi uyga tashrifning yo'l vaqti ham shu kunga o'tishi mumkin,
+            // lekin 70 daqiqalik bufer uchun kunni kengaytirish shart emas - soddalik uchun shu kun.
             sessionsQuery = sessionsQuery.Where(s => s.ScheduledAt >= from && s.ScheduledAt < to);
 
             // Bron sana/vaqti satr ko'rinishida ("yyyy-MM-dd") saqlanadi — oralig'i:
@@ -90,10 +206,12 @@ public class NurseAvailabilityService : INurseAvailabilityService
             bookingsQuery = bookingsQuery.Where(b => b.BookingDate == day);
         }
 
-        var busyStarts = await sessionsQuery.Select(s => s.ScheduledAt).ToListAsync(ct);
+        var busy = await sessionsQuery
+            .Select(s => new BusySlot(s.ScheduledAt, s.Course.LocationType == LocationType.Home))
+            .ToListAsync(ct);
 
         var activeBookings = await bookingsQuery
-            .Select(b => new { b.BookingDate, b.BookingTime })
+            .Select(b => new { b.BookingDate, b.BookingTime, b.ServiceType })
             .ToListAsync(ct);
 
         foreach (var booking in activeBookings)
@@ -103,10 +221,12 @@ public class NurseAvailabilityService : INurseAvailabilityService
             if (DateOnly.TryParseExact(booking.BookingDate, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var date)
                 && TimeOnly.TryParseExact(booking.BookingTime, "HH:mm", CultureInfo.InvariantCulture, DateTimeStyles.None, out var time))
             {
-                busyStarts.Add(new DateTimeOffset(date.ToDateTime(time), TimeSpan.Zero));
+                busy.Add(new BusySlot(
+                    new DateTimeOffset(date.ToDateTime(time), TimeSpan.Zero),
+                    booking.ServiceType == BookingConstants.ServiceTypeHome));
             }
         }
 
-        return busyStarts;
+        return busy;
     }
 }

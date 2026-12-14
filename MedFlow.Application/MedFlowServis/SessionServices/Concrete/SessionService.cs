@@ -62,7 +62,8 @@ public class SessionService : StatusGenericHandler, ISessionService
         }
 
         session.Status = SessionStatus.Arrived;
-        session.ActualStartAt = DateTimeOffset.UtcNow;
+        // ScheduledAt bilan bir xil "devor soati"da - kechikishni to'g'ri hisoblash uchun
+        session.ActualStartAt = ClinicClock.Now;
         _uow.Sessions.Update(session);
 
         var course = await _uow.Courses.GetByIdAsync(session.CourseId, ct);
@@ -92,7 +93,7 @@ public class SessionService : StatusGenericHandler, ISessionService
         }
 
         session.Status = SessionStatus.Done;
-        session.ActualEndAt = DateTimeOffset.UtcNow;
+        session.ActualEndAt = ClinicClock.Now;
         session.Notes = notes;
         _uow.Sessions.Update(session);
 
@@ -324,6 +325,8 @@ public class SessionService : StatusGenericHandler, ISessionService
         foreach (var s in remaining)
         {
             s.ScheduledAt = s.ScheduledAt.AddDays(shiftDays);
+            // Yangi vaqt uchun eslatma qaytadan yuborilsin
+            s.ReminderSentAt = null;
             _uow.Sessions.Update(s);
         }
 
@@ -332,10 +335,14 @@ public class SessionService : StatusGenericHandler, ISessionService
         var course = await _uow.Courses.GetByIdAsync(courseId, ct);
         if (course is not null)
         {
-            await _notifications.NotifyPatientAsync(
-                course.PatientId,
-                $"Bitta seans o'tkazib yuborildi. Qolgan {remaining.Count} ta seans {shiftDays} kunga surildi.",
-                ct);
+            var next = remaining[0].ScheduledAt;
+            var text = $"⚠️ Bitta seans o'tkazib yuborildi. Qolgan {remaining.Count} ta seans {shiftDays} kunga surildi.\n" +
+                       $"Keyingi seans: {next:dd.MM.yyyy HH:mm}";
+            await _notifications.NotifyPatientAsync(course.PatientId, text, ct);
+            foreach (var nurseId in remaining.Select(s => s.NurseId).Distinct())
+            {
+                await _notifications.NotifyNurseAsync(nurseId, $"📅 Kurs #{courseId}: {text}", ct);
+            }
         }
     }
 
@@ -346,6 +353,11 @@ public class SessionService : StatusGenericHandler, ISessionService
     private async Task<int?> FindFreeShiftDaysAsync(long courseId, List<Session> remaining, CancellationToken ct)
     {
         var byNurse = remaining.GroupBy(s => s.NurseId).ToList();
+        // Uyga tashrif kursi bo'lsa - yo'l vaqti ham hisobga olinadi (1.9)
+        var isHome = await _uow.Courses.Query()
+            .Where(c => c.Id == courseId)
+            .Select(c => c.LocationType == LocationType.Home)
+            .FirstOrDefaultAsync(ct);
 
         for (var days = SchedulingConstants.RescheduleShiftDays; days <= MaxRescheduleShiftDays; days++)
         {
@@ -353,7 +365,7 @@ public class SessionService : StatusGenericHandler, ISessionService
             foreach (var group in byNurse)
             {
                 var shifted = group.Select(s => s.ScheduledAt.AddDays(days)).ToList();
-                if (!await _availability.IsAvailableForAllAsync(group.Key, shifted, ct, excludeCourseId: courseId))
+                if (!await _availability.IsAvailableForAllAsync(group.Key, shifted, ct, excludeCourseId: courseId, newIsHome: isHome))
                 {
                     allFree = false;
                     break;
@@ -375,5 +387,84 @@ public class SessionService : StatusGenericHandler, ISessionService
             .Include(s => s.Nurse)
             .Include(s => s.Course)
             .FirstOrDefaultAsync(s => s.Id == id, ct);
+    }
+
+    public async Task<List<NurseDayItemDto>> GetNurseDayAsync(int nurseId, DateOnly day, CancellationToken ct = default)
+    {
+        var from = new DateTimeOffset(day.ToDateTime(TimeOnly.MinValue), TimeSpan.Zero);
+        var to = from.AddDays(1);
+
+        var sessions = await _uow.Sessions.Query()
+            .Where(s => s.NurseId == nurseId && s.ScheduledAt >= from && s.ScheduledAt < to
+                        && s.Status != SessionStatus.Cancelled)
+            .Select(s => new
+            {
+                s.Id,
+                s.CourseId,
+                s.ScheduledAt,
+                s.SeqNo,
+                s.Course.TotalSessions,
+                s.Status,
+                PatientName = s.Course.Patient.FullName,
+                Phone = s.Course.Patient.Phone ?? (s.Course.Patient.Parent != null ? s.Course.Patient.Parent.Phone : null),
+                s.Course.Patient.Allergies,
+                IsHome = s.Course.LocationType == LocationType.Home,
+                s.Course.Address
+            })
+            .ToListAsync(ct);
+
+        var dayText = day.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
+        var bookings = await _uow.Bookings.Query()
+            .Where(b => b.NurseId == nurseId && !b.IsDeleted && b.BookingDate == dayText
+                        && b.StatusId != StatusIdConst.CANCELED)
+            .Select(b => new
+            {
+                b.Id,
+                b.BookingTime,
+                Status = b.Status != null ? b.Status.NameUz : "",
+                b.FullName,
+                b.Phone,
+                IsHome = b.ServiceType == BookingConstants.ServiceTypeHome,
+                b.Address,
+                b.Landmark
+            })
+            .ToListAsync(ct);
+
+        var items = sessions
+            .Select(s => new NurseDayItemDto
+            {
+                Kind = "session",
+                Id = s.Id,
+                CourseId = s.CourseId,
+                Time = s.ScheduledAt.ToString("HH:mm", System.Globalization.CultureInfo.InvariantCulture),
+                Progress = $"{s.SeqNo}/{s.TotalSessions}",
+                Status = s.Status.ToString(),
+                PatientName = s.PatientName,
+                PatientPhone = s.Phone,
+                Allergies = s.Allergies,
+                IsHome = s.IsHome,
+                Address = s.IsHome ? s.Address : null
+            })
+            .Concat(bookings.Select(b => new NurseDayItemDto
+            {
+                Kind = "booking",
+                Id = b.Id,
+                Time = b.BookingTime,
+                Status = b.Status,
+                PatientName = b.FullName,
+                PatientPhone = b.Phone,
+                IsHome = b.IsHome,
+                Address = b.Address,
+                Landmark = b.Landmark
+            }))
+            .OrderBy(i => i.Time, StringComparer.Ordinal)
+            .ToList();
+
+        foreach (var item in items.Where(i => i.IsHome && !string.IsNullOrWhiteSpace(i.Address)))
+        {
+            item.MapUrl = $"https://yandex.uz/maps/?text={Uri.EscapeDataString(item.Address!)}";
+        }
+
+        return items;
     }
 }

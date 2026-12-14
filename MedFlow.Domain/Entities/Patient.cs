@@ -60,4 +60,25 @@ public partial class Patient : IHaveIdProp<long>
 
     [InverseProperty(nameof(PatientMedicineWallet.Patient))]
     public virtual ICollection<PatientMedicineWallet> WalletEntries { get; set; }
+
+    /// <summary>
+    /// Berilgan sanada 18 yoshga to'lmaganmi. Hamshira turini (pediatrik/kattalar) shu hal qiladi,
+    /// qo'lda qo'yilgan IS_CHILD emas. Tug'ilgan sana kiritilmagan bo'lsa - IS_CHILD ishlatiladi.
+    /// </summary>
+    public bool IsMinorOn(DateOnly date)
+    {
+        if (BirthDate == default)
+        {
+            return IsChild;
+        }
+
+        var birth = DateOnly.FromDateTime(BirthDate);
+        var age = date.Year - birth.Year;
+        if (birth > date.AddYears(-age))
+        {
+            age--;
+        }
+
+        return age < 18;
+    }
 }

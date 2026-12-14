@@ -9,7 +9,8 @@ namespace MedFlow.Application.Common.Permissions;
 /// </summary>
 public static class RolePermissions
 {
-    private static readonly string[] StaffCodes =
+    /// <summary>Hamshira: bemor bilan ishlash. Pul va dori narxi/kirimiga ruxsat yo'q.</summary>
+    private static readonly string[] NurseCodes =
     {
         PermissionCode.PatientEdit,
         PermissionCode.PrescriptionVerify,
@@ -20,6 +21,13 @@ public static class RolePermissions
         PermissionCode.SessionComplete,
         PermissionCode.SessionMarkMissed,
         PermissionCode.SessionIssueMedicine,
+        PermissionCode.MedicineView
+    };
+
+    /// <summary>Dorixonachi = kassir (kichik klinikada bitta odam): dori narxi, kirim, shkafga sotish, to'lov.</summary>
+    private static readonly string[] PharmacistCodes =
+    {
+        PermissionCode.MedicineView,
         PermissionCode.MedicineManage,
         PermissionCode.WalletPurchase,
         PermissionCode.PaymentCreate
@@ -34,9 +42,10 @@ public static class RolePermissions
 
     private static readonly IReadOnlyDictionary<string, HashSet<string>> RoleMap = new Dictionary<string, HashSet<string>>
     {
-        [nameof(UserRole.Admin)] = new HashSet<string>(StaffCodes.Concat(AdminOnlyCodes)),
-        [nameof(UserRole.PediatricNurse)] = new HashSet<string>(StaffCodes),
-        [nameof(UserRole.AdultNurse)] = new HashSet<string>(StaffCodes),
+        [nameof(UserRole.Admin)] = new HashSet<string>(NurseCodes.Concat(PharmacistCodes).Concat(AdminOnlyCodes)),
+        [nameof(UserRole.PediatricNurse)] = new HashSet<string>(NurseCodes),
+        [nameof(UserRole.AdultNurse)] = new HashSet<string>(NurseCodes),
+        [nameof(UserRole.Pharmacist)] = new HashSet<string>(PharmacistCodes),
         [nameof(UserRole.Patient)] = new HashSet<string>()
     };
 

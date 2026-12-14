@@ -21,6 +21,9 @@ public class CreateBookingRequest
     /// <summary>"HH:mm".</summary>
     public string BookingTime { get; set; } = null!;
 
+    /// <summary>
+    /// Retsept fayli kaliti - avval POST /Bookings/UploadPrescription ga fayl yuboriladi, u qaytargan
+    /// kalit shu yerga yoziladi. (Ilgari Base64 matn yuborilardi va bazani og'irlashtirardi.)
+    /// </summary>
     public string? PrescriptionFile { get; set; }
-    public string? PrescriptionUrl { get; set; }
 }

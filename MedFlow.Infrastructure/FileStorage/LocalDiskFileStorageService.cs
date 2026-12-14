@@ -14,7 +14,8 @@ public class LocalDiskFileStorageService : IFileStorageService
 
     public LocalDiskFileStorageService(IConfiguration configuration)
     {
-        _rootPath = configuration["FileStorage:RootPath"] ?? Path.Combine(AppContext.BaseDirectory, "uploads");
+        // Nisbiy yo'l loyiha papkasiga nisbatan (bin/ emas - qayta build'da fayllar yo'qolmasin)
+        _rootPath = Path.GetFullPath(configuration["FileStorage:RootPath"] ?? "uploads");
         _publicBasePath = configuration["FileStorage:PublicBasePath"] ?? "/uploads";
         Directory.CreateDirectory(_rootPath);
     }
@@ -34,4 +35,18 @@ public class LocalDiskFileStorageService : IFileStorageService
     /// <summary>Faqat dev uchun: mahalliy diskda vaqtinchalik havola tushunchasi yo'q, oddiy yo'l qaytariladi.</summary>
     public Task<string> GetDownloadUrlAsync(string storageKey, CancellationToken ct = default)
         => Task.FromResult($"{_publicBasePath.TrimEnd('/')}/{storageKey}");
+
+    public Task<StoredFile?> OpenReadAsync(string storageKey, CancellationToken ct = default)
+    {
+        // Faqat fayl nomi - "../" bilan papkadan chiqib ketishning oldi olinadi
+        var safeKey = Path.GetFileName(storageKey ?? string.Empty);
+        var fullPath = Path.Combine(_rootPath, safeKey);
+        if (string.IsNullOrEmpty(safeKey) || !File.Exists(fullPath))
+        {
+            return Task.FromResult<StoredFile?>(null);
+        }
+
+        Stream stream = File.OpenRead(fullPath);
+        return Task.FromResult<StoredFile?>(new StoredFile(stream, FileContentTypes.FromKey(safeKey)));
+    }
 }

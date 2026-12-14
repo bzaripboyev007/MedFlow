@@ -20,6 +20,9 @@ public interface IUnitOfWork
     IOtpCodeRepository OtpCodes { get; }
     IBookingRepository Bookings { get; }
     IEnumStatusRepository EnumStatuses { get; }
+    IBookingMedicineRepository BookingMedicines { get; }
+    INurseWorkScheduleRepository NurseWorkSchedules { get; }
+    INurseLeaveRepository NurseLeaves { get; }
 
     /// <summary>
     /// Amalni bitta DB tranzaksiyasi ichida bajaradi: xatolik bo'lsa rollback qilinadi.

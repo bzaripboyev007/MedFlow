@@ -19,5 +19,14 @@ public class PatientMedicineWalletConfiguration : IEntityTypeConfiguration<Patie
             .OnDelete(DeleteBehavior.Restrict);
 
         builder.HasIndex(w => new { w.PatientId, w.MedicineId });
+
+        // Qoldiq hal qilingan kurs - kurs o'chirilmaydi (Restrict), faqat to'lov hisobi uchun
+        builder.HasOne(w => w.SettledCourse)
+            .WithMany()
+            .HasForeignKey(w => w.SettledCourseId)
+            .OnDelete(DeleteBehavior.Restrict);
+
+        // Oxirgi himoya - kod xato qilsa ham shkaf qoldig'i manfiy bo'lmaydi
+        builder.ToTable(t => t.HasCheckConstraint("ck_wallet_remaining_nonneg", "\"REMAINING_QTY\" >= 0"));
     }
 }

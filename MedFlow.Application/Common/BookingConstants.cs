@@ -2,11 +2,7 @@ namespace MedFlow.Application.Common;
 
 public static class BookingConstants
 {
-    /// <summary>Uyga chaqirish uchun yo'l haqi (frontend'dagi HOME_VISIT_FEE bilan bir xil bo'lishi shart).</summary>
-    public const decimal HomeVisitFee = 25000m;
-
-    /// <summary>Hamshiraga narx ko'rsatilmaganda ishlatiladigan standart tashrif narxi.</summary>
-    public const decimal DefaultNurseVisitPrice = 50000m;
+    // Narxlar (yo'l haqi, standart tashrif narxi) endi PricingOptions'da - appsettings.json "Pricing".
 
     public const string PatientTypeAdult = "adult";
     public const string PatientTypeChild = "child";
