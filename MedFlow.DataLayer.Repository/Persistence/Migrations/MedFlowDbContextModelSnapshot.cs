@@ -179,6 +179,58 @@ namespace MedFlow.DataLayer.Repository.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("MedFlow.Domain.Entities.BookingPayment", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasPrecision(19)
+                        .HasColumnType("bigint")
+                        .HasColumnName("ID");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<decimal>("Amount")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)")
+                        .HasColumnName("AMOUNT");
+
+                    b.Property<long>("BookingId")
+                        .HasPrecision(19)
+                        .HasColumnType("bigint")
+                        .HasColumnName("BOOKING_ID");
+
+                    b.Property<int>("Method")
+                        .HasColumnType("integer")
+                        .HasColumnName("METHOD");
+
+                    b.Property<string>("Note")
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)")
+                        .HasColumnName("NOTE");
+
+                    b.Property<DateTimeOffset>("ReceivedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("RECEIVED_AT");
+
+                    b.Property<long?>("ReceivedByUserId")
+                        .HasPrecision(19)
+                        .HasColumnType("bigint")
+                        .HasColumnName("RECEIVED_BY_USER_ID");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("BookingId");
+
+                    b.HasIndex("ReceivedAt");
+
+                    b.HasIndex("ReceivedByUserId");
+
+                    b.ToTable("BOOKING_PAYMENTS", "CLINIC", t =>
+                        {
+                            t.HasCheckConstraint("ck_booking_payments_amount_pos", "\"AMOUNT\" > 0");
+                        });
+                });
+
             modelBuilder.Entity("MedFlow.Domain.Entities.EnumStatus", b =>
                 {
                     b.Property<int>("Id")
@@ -1185,6 +1237,24 @@ namespace MedFlow.DataLayer.Repository.Persistence.Migrations
                     b.Navigation("Medicine");
 
                     b.Navigation("Nurse");
+                });
+
+            modelBuilder.Entity("MedFlow.Domain.Entities.BookingPayment", b =>
+                {
+                    b.HasOne("MedFlow.Domain.Entities.Booking", "Booking")
+                        .WithMany()
+                        .HasForeignKey("BookingId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("MedFlow.Domain.Entities.User", "ReceivedBy")
+                        .WithMany()
+                        .HasForeignKey("ReceivedByUserId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.Navigation("Booking");
+
+                    b.Navigation("ReceivedBy");
                 });
 
             modelBuilder.Entity("MedFlow.Domain.Entities.MedicineIssue", b =>

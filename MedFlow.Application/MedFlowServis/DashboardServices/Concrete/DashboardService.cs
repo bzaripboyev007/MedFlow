@@ -84,8 +84,36 @@ public class DashboardService : StatusGenericHandler, IDashboardService
         var paidFrom = dayStart - ClinicClock.UtcOffset;
         var paidTo = dayEnd - ClinicClock.UtcOffset;
 
+        // Qarz: yakunlangan bron jami (xizmat + dorilar) - to'langan. Uchta oddiy so'rov + xotirada hisob
+        // (ichma-ich agregatlar SQL'ga ishonchsiz o'giriladi).
+        var finished = await _uow.Bookings.Query()
+            .Where(b => !b.IsDeleted && b.StatusId == StatusIdConst.FINISHED)
+            .Select(b => new { b.Id, b.TotalPrice })
+            .ToListAsync(ct);
+        var finishedIds = finished.Select(b => b.Id).ToList();
+        var medicineSums = await _uow.BookingMedicines.Query()
+            .Where(m => finishedIds.Contains(m.BookingId))
+            .GroupBy(m => m.BookingId)
+            .Select(g => new { BookingId = g.Key, Sum = g.Sum(m => m.TotalPrice) })
+            .ToDictionaryAsync(x => x.BookingId, x => x.Sum, ct);
+        var bookingPayments = _uow.BookingPayments.Query();
+        var paidSums = await bookingPayments
+            .Where(p => finishedIds.Contains(p.BookingId))
+            .GroupBy(p => p.BookingId)
+            .Select(g => new { BookingId = g.Key, Sum = g.Sum(p => p.Amount) })
+            .ToDictionaryAsync(x => x.BookingId, x => x.Sum, ct);
+        var debts = finished
+            .Select(b => b.TotalPrice + medicineSums.GetValueOrDefault(b.Id) - paidSums.GetValueOrDefault(b.Id))
+            .Where(debt => debt > 0)
+            .ToList();
+
         return new DashboardSummaryDto
         {
+            TodayBookingPaymentsTotal = await bookingPayments
+                .Where(p => p.ReceivedAt >= paidFrom && p.ReceivedAt < paidTo)
+                .SumAsync(p => p.Amount, ct),
+            DebtorsCount = debts.Count,
+            TotalDebt = debts.Sum(),
             TodaySessionsCount = await daySessions.CountAsync(ct),
             TodaySessionsDoneCount = await daySessions.CountAsync(s => s.Status == SessionStatus.Done, ct),
             TodayMissedCount = await daySessions.CountAsync(s => s.Status == SessionStatus.Missed, ct),

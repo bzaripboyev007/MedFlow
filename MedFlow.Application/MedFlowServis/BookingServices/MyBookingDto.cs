@@ -9,10 +9,13 @@ namespace MedFlow.Application.MedFlowServis.BookingServices;
 /// Maydonlar <see cref="Booking"/> modelidan olinadi (ILinkToEntity): nomi bir xillari avtomatik,
 /// farqlilari <see cref="GetListBronDtoConfig"/> da.
 /// </summary>
-public class GetListBronDto : BaseListDto<long>, ILinkToEntity<Booking>, IHaveStatusId, IHaveBookingMedicines
+public class GetListBronDto : BaseListDto<long>, ILinkToEntity<Booking>, IHaveStatusId, IHaveBookingMedicines, IHaveBookingPayments
 {
     // Id - BaseListDto'da.
     public string FullName { get; set; } = null!;
+
+    /// <summary>Bron telefoni (qarzdorlar ro'yxatida qo'ng'iroq qilish uchun; bemorga - o'z raqami).</summary>
+    public string Phone { get; set; } = null!;
     public string BookingDate { get; set; } = null!;
     public string BookingTime { get; set; } = null!;
     public string NurseName { get; set; } = null!;
@@ -34,4 +37,14 @@ public class GetListBronDto : BaseListDto<long>, ILinkToEntity<Booking>, IHaveSt
 
     /// <summary>Bemor to'laydigan jami: xizmat (TotalPrice) + dorilar.</summary>
     public decimal GrandTotal => TotalPrice + MedicinesTotal;
+
+    /// <summary>Bron bo'yicha kelgan pullar (avans, qisman, qoldiq).</summary>
+    [IgnoreMap]
+    public List<BookingPaymentDto> Payments { get; set; } = new();
+
+    [IgnoreMap]
+    public decimal PaidTotal { get; set; }
+
+    /// <summary>Qolgan qarz: jami - to'langan (0 dan kam emas).</summary>
+    public decimal Debt => Math.Max(0m, GrandTotal - PaidTotal);
 }

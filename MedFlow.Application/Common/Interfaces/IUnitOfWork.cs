@@ -23,6 +23,7 @@ public interface IUnitOfWork
     IBookingMedicineRepository BookingMedicines { get; }
     INurseWorkScheduleRepository NurseWorkSchedules { get; }
     INurseLeaveRepository NurseLeaves { get; }
+    IBookingPaymentRepository BookingPayments { get; }
 
     /// <summary>
     /// Amalni bitta DB tranzaksiyasi ichida bajaradi: xatolik bo'lsa rollback qilinadi.

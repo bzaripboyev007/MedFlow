@@ -221,6 +221,34 @@ public class BookingsController : ApiControllerBase
         return FromStatus(result, _bookings);
     }
 
+    // --- To'lovlar: avans, qisman to'lov, qarzdorlar (2.4) ---
+
+    /// <summary>Bron bo'yicha pul qabul qilish. Kassir (dorixonachi) yoki admin.</summary>
+    [HttpPost("{id:long}")]
+    [Authorize(Policy = PermissionCode.PaymentCreate)]
+    public async Task<ActionResult<GetListBronDto>> ReceivePayment(long id, [FromBody] ReceiveBookingPaymentRequest request, CancellationToken ct)
+    {
+        var result = await _bookings.ReceivePaymentAsync(id, request, User.GetUserId(), ct);
+        return FromStatus(result, _bookings);
+    }
+
+    /// <summary>Xato kiritilgan to'lovni o'chirish - faqat admin.</summary>
+    [HttpDelete("{paymentId:long}")]
+    [Authorize(Roles = RoleGroups.Admin)]
+    public async Task<ActionResult<GetListBronDto>> DeletePayment(long paymentId, CancellationToken ct)
+    {
+        var result = await _bookings.DeletePaymentAsync(paymentId, ct);
+        return FromStatus(result, _bookings);
+    }
+
+    /// <summary>Qarzdorlar ro'yxati: yakunlangan, lekin to'liq to'lanmagan bronlar.</summary>
+    [HttpGet]
+    [Authorize(Policy = PermissionCode.PaymentCreate)]
+    public async Task<ActionResult<BookingDebtorsDto>> Debtors(CancellationToken ct)
+    {
+        return Ok(await _bookings.GetDebtorsAsync(ct));
+    }
+
     private bool CanAccessBooking(BookingDto booking)
     {
         if (User.IsInRole("Admin")) return true;

@@ -20,4 +20,11 @@ public class DashboardSummaryDto
 
     /// <summary>Shu kuni kurslar uchun haqiqatda olingan pul (Payments).</summary>
     public decimal TodayPaymentsTotal { get; set; }
+
+    /// <summary>Shu kuni bronlar bo'yicha haqiqatda kelgan pul (avans + qisman + qoldiq).</summary>
+    public decimal TodayBookingPaymentsTotal { get; set; }
+
+    /// <summary>Qarzdorlar: yakunlangan, lekin to'liq to'lanmagan bronlar soni va jami qarz.</summary>
+    public int DebtorsCount { get; set; }
+    public decimal TotalDebt { get; set; }
 }

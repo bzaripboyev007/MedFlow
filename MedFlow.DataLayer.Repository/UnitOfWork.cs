@@ -28,6 +28,7 @@ public class UnitOfWork : IUnitOfWork
     private IBookingMedicineRepository? _bookingMedicines;
     private INurseWorkScheduleRepository? _nurseWorkSchedules;
     private INurseLeaveRepository? _nurseLeaves;
+    private IBookingPaymentRepository? _bookingPayments;
 
     public UnitOfWork(MedFlowDbContext context)
     {
@@ -53,6 +54,7 @@ public class UnitOfWork : IUnitOfWork
     public IBookingMedicineRepository BookingMedicines => _bookingMedicines ??= new Repositories.BookingMedicine.BookingMedicineRepository(_context);
     public INurseWorkScheduleRepository NurseWorkSchedules => _nurseWorkSchedules ??= new Repositories.NurseWorkSchedule.NurseWorkScheduleRepository(_context);
     public INurseLeaveRepository NurseLeaves => _nurseLeaves ??= new Repositories.NurseLeave.NurseLeaveRepository(_context);
+    public IBookingPaymentRepository BookingPayments => _bookingPayments ??= new Repositories.BookingPayment.BookingPaymentRepository(_context);
 
     public async Task<T> ExecuteInTransactionAsync<T>(Func<Task<T>> action, CancellationToken ct = default)
     {

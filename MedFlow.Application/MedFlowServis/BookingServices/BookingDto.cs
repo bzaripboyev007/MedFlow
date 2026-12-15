@@ -3,7 +3,7 @@ using MedFlow.Domain.Entities;
 
 namespace MedFlow.Application.MedFlowServis.BookingServices;
 
-public class BookingDto : BaseListDto<long>, ILinkToEntity<Booking>, IHaveStatusId, IHaveBookingMedicines
+public class BookingDto : BaseListDto<long>, ILinkToEntity<Booking>, IHaveStatusId, IHaveBookingMedicines, IHaveBookingPayments
 {
     // Id - BaseListDto'da.
     public string FullName { get; set; } = null!;
@@ -35,4 +35,14 @@ public class BookingDto : BaseListDto<long>, ILinkToEntity<Booking>, IHaveStatus
 
     /// <summary>Bemor to'laydigan jami: xizmat (TotalPrice) + dorilar.</summary>
     public decimal GrandTotal => TotalPrice + MedicinesTotal;
+
+    /// <summary>Bron bo'yicha kelgan pullar (avans, qisman, qoldiq).</summary>
+    [IgnoreMap]
+    public List<BookingPaymentDto> Payments { get; set; } = new();
+
+    [IgnoreMap]
+    public decimal PaidTotal { get; set; }
+
+    /// <summary>Qolgan qarz: jami - to'langan (0 dan kam emas).</summary>
+    public decimal Debt => Math.Max(0m, GrandTotal - PaidTotal);
 }

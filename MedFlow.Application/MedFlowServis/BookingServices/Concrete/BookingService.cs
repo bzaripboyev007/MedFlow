@@ -592,6 +592,155 @@ public class BookingService : StatusGenericHandler, IBookingService
             booking.Medicines = byBooking[booking.Id].ToList();
             booking.MedicinesTotal = booking.Medicines.Sum(m => m.TotalPrice);
         }
+
+        // To'lovlar ham shu yerda: GrandTotal dorilarga bog'liq, shuning uchun dorilardan keyin
+        await FillPaymentsAsync(list.OfType<IHaveBookingPayments>(), ct);
+    }
+
+    private async Task FillPaymentsAsync(IEnumerable<IHaveBookingPayments> bookings, CancellationToken ct)
+    {
+        var list = bookings.ToList();
+        if (list.Count == 0) return;
+
+        var ids = list.Select(b => b.Id).ToList();
+        var payments = await _uow.BookingPayments.Query()
+            .Where(p => ids.Contains(p.BookingId))
+            .OrderBy(p => p.ReceivedAt)
+            .Select(p => new
+            {
+                p.BookingId,
+                Dto = new BookingPaymentDto
+                {
+                    Id = p.Id,
+                    Amount = p.Amount,
+                    Method = p.Method,
+                    Note = p.Note,
+                    ReceivedByName = p.ReceivedBy != null ? p.ReceivedBy.FullName : null,
+                    ReceivedAt = p.ReceivedAt
+                }
+            })
+            .ToListAsync(ct);
+
+        var byBooking = payments.ToLookup(x => x.BookingId, x => x.Dto);
+        foreach (var booking in list)
+        {
+            booking.Payments = byBooking[booking.Id].ToList();
+            booking.PaidTotal = booking.Payments.Sum(p => p.Amount);
+        }
+    }
+
+    public async Task<GetListBronDto?> ReceivePaymentAsync(long bookingId, ReceiveBookingPaymentRequest request, long? receivedByUserId, CancellationToken ct = default)
+    {
+        if (request.Amount <= 0)
+        {
+            AddError("To'lov summasi 0 dan katta bo'lishi kerak.");
+            return null;
+        }
+
+        if (!Enum.IsDefined(request.Method))
+        {
+            AddError("To'lov usuli noto'g'ri.");
+            return null;
+        }
+
+        var booking = await LoadBronAsync(bookingId, ct);
+        if (booking is null)
+        {
+            AddError($"{nameof(Booking)} (Id={bookingId}) topilmadi.");
+            return null;
+        }
+
+        if (booking.StatusId == StatusIdConst.CANCELED)
+        {
+            AddError("Bekor qilingan bron uchun to'lov qabul qilinmaydi.");
+            return null;
+        }
+
+        var remaining = booking.GrandTotal - booking.PaidTotal;
+        if (remaining <= 0)
+        {
+            AddError("Bu bron to'liq to'langan.");
+            return null;
+        }
+
+        if (request.Amount > remaining)
+        {
+            AddError($"Summa qarzdan ko'p. Qolgan to'lov: {Money(remaining)}.");
+            return null;
+        }
+
+        await _uow.BookingPayments.AddAsync(new BookingPayment
+        {
+            BookingId = bookingId,
+            Amount = request.Amount,
+            Method = request.Method,
+            Note = string.IsNullOrWhiteSpace(request.Note) ? null : request.Note.Trim(),
+            ReceivedByUserId = receivedByUserId,
+            ReceivedAt = DateTimeOffset.UtcNow
+        }, ct);
+        await _uow.SaveChangesAsync(ct);
+
+        var updated = (await LoadBronAsync(bookingId, ct))!;
+        var phone = await _uow.Bookings.Query().Where(b => b.Id == bookingId).Select(b => b.Phone).FirstAsync(ct);
+        await _notifications.NotifyPhoneAsync(phone,
+            $"💳 To'lov qabul qilindi: {Money(request.Amount)} (bron #{bookingId}).\n" +
+            (updated.Debt > 0
+                ? $"Qolgan to'lov: {Money(updated.Debt)}"
+                : "Bron to'liq to'landi. Rahmat!"), ct);
+
+        return updated;
+    }
+
+    public async Task<GetListBronDto?> DeletePaymentAsync(long paymentId, CancellationToken ct = default)
+    {
+        var payment = await _uow.BookingPayments.GetByIdAsync(paymentId, ct);
+        if (payment is null)
+        {
+            AddError($"{nameof(BookingPayment)} (Id={paymentId}) topilmadi.");
+            return null;
+        }
+
+        _uow.BookingPayments.Remove(payment);
+        await _uow.SaveChangesAsync(ct);
+
+        return await LoadBronAsync(payment.BookingId, ct);
+    }
+
+    public async Task<BookingDebtorsDto> GetDebtorsAsync(CancellationToken ct = default)
+    {
+        // Tashrif bo'lib o'tgan (yakunlangan) bronlar; dorilar va to'lovlar bitta so'rov bilan to'ldiriladi,
+        // qarz (jami - to'langan) xotirada hisoblanadi - ichma-ich agregatlarsiz, ishonchli SQL.
+        var all = await _uow.Bookings.Query()
+            .Where(b => !b.IsDeleted && b.StatusId == StatusIdConst.FINISHED)
+            .OrderBy(b => b.BookingDate)
+            .ThenBy(b => b.BookingTime)
+            .ProjectTo<GetListBronDto>()
+            .ToListAsync(ct);
+
+        await FillMedicinesAsync(all, ct);
+        var list = all.Where(b => b.Debt > 0).ToList();
+
+        return new BookingDebtorsDto
+        {
+            Items = list,
+            Count = list.Count,
+            TotalDebt = list.Sum(b => b.Debt)
+        };
+    }
+
+    private async Task<GetListBronDto?> LoadBronAsync(long bookingId, CancellationToken ct)
+    {
+        var dto = await _uow.Bookings.Query()
+            .Where(b => b.Id == bookingId && !b.IsDeleted)
+            .ProjectTo<GetListBronDto>()
+            .FirstOrDefaultAsync(ct);
+
+        if (dto is not null)
+        {
+            await FillMedicinesAsync(new[] { dto }, ct);
+        }
+
+        return dto;
     }
 
     private static readonly System.Linq.Expressions.Expression<Func<BookingMedicine, BookingMedicineDto>> ToDto = m => new BookingMedicineDto

@@ -39,4 +39,16 @@ public interface IBookingService : IStatusGeneric
 
     /// <summary>Dori qatori qaysi bronga tegishli (egalikni tekshirish uchun). Topilmasa - null.</summary>
     Task<long?> GetBookingIdOfMedicineAsync(long itemId, CancellationToken ct = default);
+
+    /// <summary>
+    /// Bron bo'yicha pul qabul qilish (avans, qisman yoki qoldiq). Qarzdan ortiq summa qabul qilinmaydi.
+    /// Qaytaradi - bronning yangilangan holati (to'lovlari bilan).
+    /// </summary>
+    Task<GetListBronDto?> ReceivePaymentAsync(long bookingId, ReceiveBookingPaymentRequest request, long? receivedByUserId, CancellationToken ct = default);
+
+    /// <summary>Xato kiritilgan to'lovni o'chirish (faqat admin).</summary>
+    Task<GetListBronDto?> DeletePaymentAsync(long paymentId, CancellationToken ct = default);
+
+    /// <summary>Qarzdorlar: yakunlangan, lekin to'liq to'lanmagan bronlar.</summary>
+    Task<BookingDebtorsDto> GetDebtorsAsync(CancellationToken ct = default);
 }
