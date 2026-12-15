@@ -22,6 +22,57 @@ namespace MedFlow.DataLayer.Repository.Persistence.Migrations
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
 
+            modelBuilder.Entity("MedFlow.Domain.Entities.AuditLog", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasColumnName("ID");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<string>("Action")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("ACTION");
+
+                    b.Property<string>("Changes")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("CHANGES");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("CREATED_AT");
+
+                    b.Property<string>("Entity")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("ENTITY");
+
+                    b.Property<string>("EntityId")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)")
+                        .HasColumnName("ENTITY_ID");
+
+                    b.Property<long?>("UserId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("USER_ID");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CreatedAt");
+
+                    b.HasIndex("UserId");
+
+                    b.HasIndex("Entity", "EntityId");
+
+                    b.ToTable("AUDIT_LOGS", "ADM");
+                });
+
             modelBuilder.Entity("MedFlow.Domain.Entities.Booking", b =>
                 {
                     b.Property<long>("Id")
@@ -46,6 +97,11 @@ namespace MedFlow.DataLayer.Repository.Persistence.Migrations
                         .HasMaxLength(5)
                         .HasColumnType("character varying(5)")
                         .HasColumnName("BOOKING_TIME");
+
+                    b.Property<long?>("ConvertedCourseId")
+                        .HasPrecision(19)
+                        .HasColumnType("bigint")
+                        .HasColumnName("CONVERTED_COURSE_ID");
 
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("timestamp with time zone")
@@ -73,6 +129,11 @@ namespace MedFlow.DataLayer.Repository.Persistence.Migrations
                         .HasPrecision(10)
                         .HasColumnType("integer")
                         .HasColumnName("NURSE_ID");
+
+                    b.Property<long?>("PatientId")
+                        .HasPrecision(19)
+                        .HasColumnType("bigint")
+                        .HasColumnName("PATIENT_ID");
 
                     b.Property<string>("PatientType")
                         .HasMaxLength(20)
@@ -113,7 +174,13 @@ namespace MedFlow.DataLayer.Repository.Persistence.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("ConvertedCourseId")
+                        .IsUnique()
+                        .HasFilter("\"CONVERTED_COURSE_ID\" IS NOT NULL");
+
                     b.HasIndex("CreatedAt");
+
+                    b.HasIndex("PatientId");
 
                     b.HasIndex("StatusId");
 
@@ -131,6 +198,11 @@ namespace MedFlow.DataLayer.Repository.Persistence.Migrations
                         .HasColumnName("ID");
 
                     NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<long?>("BatchId")
+                        .HasPrecision(19)
+                        .HasColumnType("bigint")
+                        .HasColumnName("BATCH_ID");
 
                     b.Property<long>("BookingId")
                         .HasPrecision(19)
@@ -166,6 +238,8 @@ namespace MedFlow.DataLayer.Repository.Persistence.Migrations
                         .HasColumnName("UNIT_PRICE");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("BatchId");
 
                     b.HasIndex("BookingId");
 
@@ -342,6 +416,11 @@ namespace MedFlow.DataLayer.Repository.Persistence.Migrations
 
                     NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
 
+                    b.Property<string>("ActiveIngredient")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("ACTIVE_INGREDIENT");
+
                     b.Property<DateTime>("ExpiryDate")
                         .HasColumnType("DATE")
                         .HasColumnName("EXPIRY_DATE");
@@ -383,6 +462,73 @@ namespace MedFlow.DataLayer.Repository.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("MedFlow.Domain.Entities.MedicineBatch", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasPrecision(19)
+                        .HasColumnType("bigint")
+                        .HasColumnName("ID");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<string>("BatchNo")
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)")
+                        .HasColumnName("BATCH_NO");
+
+                    b.Property<DateTime>("ExpiryDate")
+                        .HasColumnType("date")
+                        .HasColumnName("EXPIRY_DATE");
+
+                    b.Property<int>("MedicineId")
+                        .HasPrecision(10)
+                        .HasColumnType("integer")
+                        .HasColumnName("MEDICINE_ID");
+
+                    b.Property<decimal>("PurchasePrice")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)")
+                        .HasColumnName("PURCHASE_PRICE");
+
+                    b.Property<DateTimeOffset>("ReceivedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("RECEIVED_AT");
+
+                    b.Property<int>("ReceivedQty")
+                        .HasColumnType("integer")
+                        .HasColumnName("RECEIVED_QTY");
+
+                    b.Property<int>("RemainingQty")
+                        .HasColumnType("integer")
+                        .HasColumnName("REMAINING_QTY");
+
+                    b.Property<uint>("Version")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
+                    b.Property<DateTimeOffset?>("WrittenOffAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("WRITTEN_OFF_AT");
+
+                    b.Property<int>("WrittenOffQty")
+                        .HasColumnType("integer")
+                        .HasColumnName("WRITTEN_OFF_QTY");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("MedicineId", "ExpiryDate");
+
+                    b.ToTable("MEDICINE_BATCHES", "PHARMACY", t =>
+                        {
+                            t.HasCheckConstraint("ck_medicine_batches_received_pos", "\"RECEIVED_QTY\" > 0");
+
+                            t.HasCheckConstraint("ck_medicine_batches_remaining_nonneg", "\"REMAINING_QTY\" >= 0");
+                        });
+                });
+
             modelBuilder.Entity("MedFlow.Domain.Entities.MedicineIssue", b =>
                 {
                     b.Property<long>("Id")
@@ -392,6 +538,11 @@ namespace MedFlow.DataLayer.Repository.Persistence.Migrations
                         .HasColumnName("ID");
 
                     NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<long?>("BatchId")
+                        .HasPrecision(19)
+                        .HasColumnType("bigint")
+                        .HasColumnName("BATCH_ID");
 
                     b.Property<DateTimeOffset>("IssuedAt")
                         .HasColumnType("timestamp with time zone")
@@ -431,6 +582,8 @@ namespace MedFlow.DataLayer.Repository.Persistence.Migrations
                         .HasColumnName("SOURCE");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("BatchId");
 
                     b.HasIndex("MedicineId");
 
@@ -509,6 +662,65 @@ namespace MedFlow.DataLayer.Repository.Persistence.Migrations
                         .IsUnique();
 
                     b.ToTable("NURSES", "HRM");
+                });
+
+            modelBuilder.Entity("MedFlow.Domain.Entities.NurseFeedback", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasColumnName("ID");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<long?>("BookingId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("BOOKING_ID");
+
+                    b.Property<string>("Comment")
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)")
+                        .HasColumnName("COMMENT");
+
+                    b.Property<long?>("CourseId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("COURSE_ID");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("CREATED_AT");
+
+                    b.Property<int>("NurseId")
+                        .HasPrecision(10)
+                        .HasColumnType("integer")
+                        .HasColumnName("NURSE_ID");
+
+                    b.Property<int>("Score")
+                        .HasColumnType("integer")
+                        .HasColumnName("SCORE");
+
+                    b.Property<int>("Source")
+                        .HasColumnType("integer")
+                        .HasColumnName("SOURCE");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("BookingId")
+                        .IsUnique()
+                        .HasFilter("\"BOOKING_ID\" IS NOT NULL");
+
+                    b.HasIndex("CourseId")
+                        .IsUnique()
+                        .HasFilter("\"COURSE_ID\" IS NOT NULL");
+
+                    b.HasIndex("NurseId", "Id");
+
+                    b.ToTable("NURSE_FEEDBACKS", "CLINIC", t =>
+                        {
+                            t.HasCheckConstraint("ck_nurse_feedback_score", "\"SCORE\" BETWEEN 1 AND 5");
+
+                            t.HasCheckConstraint("ck_nurse_feedback_target", "num_nonnulls(\"BOOKING_ID\", \"COURSE_ID\") = 1");
+                        });
                 });
 
             modelBuilder.Entity("MedFlow.Domain.Entities.NurseLeave", b =>
@@ -701,6 +913,11 @@ namespace MedFlow.DataLayer.Repository.Persistence.Migrations
 
                     NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
 
+                    b.Property<long?>("BatchId")
+                        .HasPrecision(19)
+                        .HasColumnType("bigint")
+                        .HasColumnName("BATCH_ID");
+
                     b.Property<int>("MedicineId")
                         .HasPrecision(10)
                         .HasColumnType("integer")
@@ -756,6 +973,8 @@ namespace MedFlow.DataLayer.Repository.Persistence.Migrations
                         .HasColumnName("xmin");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("BatchId");
 
                     b.HasIndex("MedicineId");
 
@@ -1193,13 +1412,33 @@ namespace MedFlow.DataLayer.Repository.Persistence.Migrations
                     b.ToTable("USERS", "IDM");
                 });
 
+            modelBuilder.Entity("MedFlow.Domain.Entities.AuditLog", b =>
+                {
+                    b.HasOne("MedFlow.Domain.Entities.User", "User")
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.Navigation("User");
+                });
+
             modelBuilder.Entity("MedFlow.Domain.Entities.Booking", b =>
                 {
+                    b.HasOne("MedFlow.Domain.Entities.TreatmentCourse", null)
+                        .WithMany()
+                        .HasForeignKey("ConvertedCourseId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
                     b.HasOne("MedFlow.Domain.Entities.Nurse", "Nurse")
                         .WithMany()
                         .HasForeignKey("NurseId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
+
+                    b.HasOne("MedFlow.Domain.Entities.Patient", null)
+                        .WithMany()
+                        .HasForeignKey("PatientId")
+                        .OnDelete(DeleteBehavior.SetNull);
 
                     b.HasOne("MedFlow.Domain.Entities.EnumStatus", "Status")
                         .WithMany()
@@ -1214,6 +1453,10 @@ namespace MedFlow.DataLayer.Repository.Persistence.Migrations
 
             modelBuilder.Entity("MedFlow.Domain.Entities.BookingMedicine", b =>
                 {
+                    b.HasOne("MedFlow.Domain.Entities.MedicineBatch", "Batch")
+                        .WithMany()
+                        .HasForeignKey("BatchId");
+
                     b.HasOne("MedFlow.Domain.Entities.Booking", "Booking")
                         .WithMany("Medicines")
                         .HasForeignKey("BookingId")
@@ -1231,6 +1474,8 @@ namespace MedFlow.DataLayer.Repository.Persistence.Migrations
                         .HasForeignKey("NurseId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
+
+                    b.Navigation("Batch");
 
                     b.Navigation("Booking");
 
@@ -1257,8 +1502,23 @@ namespace MedFlow.DataLayer.Repository.Persistence.Migrations
                     b.Navigation("ReceivedBy");
                 });
 
+            modelBuilder.Entity("MedFlow.Domain.Entities.MedicineBatch", b =>
+                {
+                    b.HasOne("MedFlow.Domain.Entities.Medicine", "Medicine")
+                        .WithMany()
+                        .HasForeignKey("MedicineId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Medicine");
+                });
+
             modelBuilder.Entity("MedFlow.Domain.Entities.MedicineIssue", b =>
                 {
+                    b.HasOne("MedFlow.Domain.Entities.MedicineBatch", "Batch")
+                        .WithMany()
+                        .HasForeignKey("BatchId");
+
                     b.HasOne("MedFlow.Domain.Entities.Medicine", "Medicine")
                         .WithMany("Issues")
                         .HasForeignKey("MedicineId")
@@ -1283,6 +1543,8 @@ namespace MedFlow.DataLayer.Repository.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
+                    b.Navigation("Batch");
+
                     b.Navigation("Medicine");
 
                     b.Navigation("Nurse");
@@ -1290,6 +1552,31 @@ namespace MedFlow.DataLayer.Repository.Persistence.Migrations
                     b.Navigation("Patient");
 
                     b.Navigation("Session");
+                });
+
+            modelBuilder.Entity("MedFlow.Domain.Entities.NurseFeedback", b =>
+                {
+                    b.HasOne("MedFlow.Domain.Entities.Booking", "Booking")
+                        .WithMany()
+                        .HasForeignKey("BookingId")
+                        .OnDelete(DeleteBehavior.Cascade);
+
+                    b.HasOne("MedFlow.Domain.Entities.TreatmentCourse", "Course")
+                        .WithMany()
+                        .HasForeignKey("CourseId")
+                        .OnDelete(DeleteBehavior.Cascade);
+
+                    b.HasOne("MedFlow.Domain.Entities.Nurse", "Nurse")
+                        .WithMany()
+                        .HasForeignKey("NurseId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Booking");
+
+                    b.Navigation("Course");
+
+                    b.Navigation("Nurse");
                 });
 
             modelBuilder.Entity("MedFlow.Domain.Entities.NurseLeave", b =>
@@ -1326,6 +1613,10 @@ namespace MedFlow.DataLayer.Repository.Persistence.Migrations
 
             modelBuilder.Entity("MedFlow.Domain.Entities.PatientMedicineWallet", b =>
                 {
+                    b.HasOne("MedFlow.Domain.Entities.MedicineBatch", "Batch")
+                        .WithMany()
+                        .HasForeignKey("BatchId");
+
                     b.HasOne("MedFlow.Domain.Entities.Medicine", "Medicine")
                         .WithMany("WalletEntries")
                         .HasForeignKey("MedicineId")
@@ -1342,6 +1633,8 @@ namespace MedFlow.DataLayer.Repository.Persistence.Migrations
                         .WithMany()
                         .HasForeignKey("SettledCourseId")
                         .OnDelete(DeleteBehavior.Restrict);
+
+                    b.Navigation("Batch");
 
                     b.Navigation("Medicine");
 

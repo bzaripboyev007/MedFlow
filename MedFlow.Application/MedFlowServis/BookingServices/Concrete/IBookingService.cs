@@ -1,4 +1,5 @@
 using MedFlow.Application.Common.Interfaces;
+using MedFlow.Application.MedFlowServis.CourseServices;
 using StatusGeneric;
 
 namespace MedFlow.Application.MedFlowServis.BookingServices.Concrete;
@@ -32,7 +33,7 @@ public interface IBookingService : IStatusGeneric
     /// Qabul paytida bemorga dori beradi: ombordan ayiradi va bronga yozadi. Faqat "Kelgan"/"Jarayonda" bronga.
     /// Qaytaradi - bronning yangilangan dorilar ro'yxati.
     /// </summary>
-    Task<List<BookingMedicineDto>?> AddMedicineAsync(long bookingId, int medicineId, int quantity, CancellationToken ct = default);
+    Task<List<BookingMedicineDto>?> AddMedicineAsync(long bookingId, int medicineId, int quantity, bool allergyAcknowledged = false, CancellationToken ct = default);
 
     /// <summary>Xato qo'shilgan dorini olib tashlaydi va omborga qaytaradi. Qaytaradi - bronning dorilari.</summary>
     Task<List<BookingMedicineDto>?> RemoveMedicineAsync(long itemId, CancellationToken ct = default);
@@ -51,4 +52,16 @@ public interface IBookingService : IStatusGeneric
 
     /// <summary>Qarzdorlar: yakunlangan, lekin to'liq to'lanmagan bronlar.</summary>
     Task<BookingDebtorsDto> GetDebtorsAsync(CancellationToken ct = default);
+
+    /// <summary>Bemor o'z "Yangi" bronini boshqa kun/vaqtga ko'chiradi (hamshira o'sha).</summary>
+    Task<GetListBronDto?> PatientRescheduleAsync(long bookingId, PatientRescheduleRequest request, long userId, CancellationToken ct = default);
+
+    /// <summary>Bemor o'z "Yangi" bronini bekor qiladi.</summary>
+    /// <summary>Bronni davolash kursiga aylantiradi: bemor topiladi/yaratiladi, retsept ko'chiriladi, kurs ochiladi, bron yakunlanadi.</summary>
+    Task<CourseDto?> ConvertToCourseAsync(long bookingId, ConvertBookingToCourseRequest request, CancellationToken ct = default);
+
+    Task<GetListBronDto?> PatientCancelAsync(long bookingId, long userId, CancellationToken ct = default);
+
+    /// <summary>Telegram "❌ Bekor qilish" tugmasidan. Javob matnini qaytaradi.</summary>
+    Task<string> PatientCancelFromTelegramAsync(long bookingId, long chatId, CancellationToken ct = default);
 }

@@ -48,4 +48,12 @@ public static class PhoneNumberNormalizer
 
         return normalized == legacy ? new[] { normalized } : new[] { normalized, legacy };
     }
+
+    /// <summary>Ikki raqam bir xilmi ("+998..." va "998..." ko'rinishlari teng hisoblanadi).</summary>
+    public static bool SameNumber(string? a, string? b)
+    {
+        if (string.IsNullOrWhiteSpace(a) || string.IsNullOrWhiteSpace(b)) return false;
+        var forms = StorageForms(a);
+        return StorageForms(b).Any(forms.Contains);
+    }
 }

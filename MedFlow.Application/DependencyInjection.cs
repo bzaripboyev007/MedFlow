@@ -9,6 +9,7 @@ using MedFlow.Application.MedFlowServis.OtpServices.Concrete;
 using MedFlow.Application.MedFlowServis.PatientServices.Concrete;
 using MedFlow.Application.MedFlowServis.PaymentServices.Concrete;
 using MedFlow.Application.MedFlowServis.PharmacyServices.Concrete;
+using MedFlow.Application.MedFlowServis.PharmacyServices.Stock;
 using MedFlow.Application.MedFlowServis.ReminderServices.Concrete;
 using MedFlow.Application.MedFlowServis.PrescriptionServices.Concrete;
 using MedFlow.Application.MedFlowServis.ServiceTypeServices.Concrete;
@@ -23,6 +24,8 @@ public static class DependencyInjection
 {
     public static IServiceCollection AddApplication(this IServiceCollection services)
     {
+        services.AddScoped<MedFlow.Application.MedFlowServis.AuditServices.Concrete.IAuditService, MedFlow.Application.MedFlowServis.AuditServices.Concrete.AuditService>();
+        services.AddScoped<MedFlow.Application.MedFlowServis.FeedbackServices.Concrete.IFeedbackService, MedFlow.Application.MedFlowServis.FeedbackServices.Concrete.FeedbackService>();
         services.AddScoped<IPatientService, PatientService>();
         services.AddScoped<INurseService, NurseService>();
         services.AddScoped<INurseAvailabilityService, NurseAvailabilityService>();
@@ -38,8 +41,10 @@ public static class DependencyInjection
         services.AddScoped<IAuthService, AuthService>();
         services.AddScoped<IOtpService, OtpService>();
         services.AddScoped<IBookingService, BookingService>();
+        services.AddScoped<MedFlow.Application.MedFlowServis.ReportServices.IReportService, MedFlow.Application.MedFlowServis.ReportServices.ReportService>();
         services.AddScoped<IDashboardService, DashboardService>();
         services.AddScoped<IReminderService, ReminderService>();
+        services.AddScoped<IMedicineStockService, MedicineStockService>();
 
 
         return services;

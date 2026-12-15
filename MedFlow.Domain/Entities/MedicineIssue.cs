@@ -30,6 +30,14 @@ public partial class MedicineIssue : IHaveIdProp<long>
     [Precision(19)]
     public long SessionId { get; set; }
 
+    /// <summary>Qaysi partiyadan berilgan (FEFO). Eski yozuvlarda null.</summary>
+    [Column("BATCH_ID")]
+    [Precision(19)]
+    public long? BatchId { get; set; }
+
+    [ForeignKey(nameof(BatchId))]
+    public virtual MedicineBatch Batch { get; set; }
+
     [Column("QUANTITY")]
     public int Quantity { get; set; }
 

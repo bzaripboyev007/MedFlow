@@ -31,7 +31,8 @@ public class NurseAvailabilityService : INurseAvailabilityService
         IEnumerable<DateTimeOffset> times,
         CancellationToken ct = default,
         long? excludeCourseId = null,
-        bool newIsHome = false)
+        bool newIsHome = false,
+        long? excludeBookingId = null)
     {
         var timeList = times as IReadOnlyCollection<DateTimeOffset> ?? times.ToList();
 
@@ -41,7 +42,7 @@ public class NurseAvailabilityService : INurseAvailabilityService
             return false;
         }
 
-        var busy = await GetBusySlotsInternalAsync(nurseId, ct, excludeCourseId: excludeCourseId);
+        var busy = await GetBusySlotsInternalAsync(nurseId, ct, excludeCourseId: excludeCourseId, excludeBookingId: excludeBookingId);
         var newLength = SlotLength(newIsHome);
 
         foreach (var time in timeList)
@@ -180,7 +181,8 @@ public class NurseAvailabilityService : INurseAvailabilityService
         CancellationToken ct,
         DateTimeOffset? dayStart = null,
         DateTimeOffset? dayEnd = null,
-        long? excludeCourseId = null)
+        long? excludeCourseId = null,
+        long? excludeBookingId = null)
     {
         var sessionsQuery = _uow.Sessions.Query()
             .Where(s => s.NurseId == nurseId
@@ -193,6 +195,11 @@ public class NurseAvailabilityService : INurseAvailabilityService
 
         var bookingsQuery = _uow.Bookings.Query()
             .Where(b => b.NurseId == nurseId && !b.IsDeleted && StatusIdConst.ActiveBookingStatuses.Contains(b.StatusId));
+
+        if (excludeBookingId is { } excludedBooking)
+        {
+            bookingsQuery = bookingsQuery.Where(b => b.Id != excludedBooking);
+        }
 
         if (dayStart is { } from && dayEnd is { } to)
         {

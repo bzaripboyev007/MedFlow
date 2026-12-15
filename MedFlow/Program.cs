@@ -84,6 +84,8 @@ builder.Services.AddMinio(client => client
     .WithSSL(bool.Parse(minioConfig["UseSSL"]!))
     .Build());
 
+builder.Services.AddHttpContextAccessor();
+builder.Services.AddScoped<MedFlow.Application.Common.Interfaces.ICurrentUser, HttpCurrentUser>();
 builder.Services.AddDataLayerRepository(builder.Configuration);
 builder.Services.AddInfrastructure(builder.Configuration);
 builder.Services.AddApplication();

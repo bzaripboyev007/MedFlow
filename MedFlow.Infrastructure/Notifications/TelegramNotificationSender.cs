@@ -23,7 +23,10 @@ public class TelegramNotificationSender : INotificationSender
         _logger = logger;
     }
 
-    public async Task NotifyPatientAsync(long patientId, string message, CancellationToken ct = default)
+    public Task NotifyPatientAsync(long patientId, string message, CancellationToken ct = default)
+        => NotifyPatientAsync(patientId, message, Array.Empty<IReadOnlyList<NotificationButton>>(), ct);
+
+    public async Task NotifyPatientAsync(long patientId, string message, IReadOnlyList<IReadOnlyList<NotificationButton>> buttons, CancellationToken ct = default)
     {
         await SafeAsync($"Patient {patientId}", message, async () =>
         {
@@ -33,7 +36,7 @@ public class TelegramNotificationSender : INotificationSender
                 .FirstOrDefaultAsync(ct);
 
             var phone = string.IsNullOrWhiteSpace(patient?.Phone) ? patient?.ParentPhone : patient.Phone;
-            return await SendToPhoneAsync(phone, message, ct);
+            return await SendToPhoneAsync(phone, message, ct, buttons);
         });
     }
 
@@ -52,6 +55,9 @@ public class TelegramNotificationSender : INotificationSender
 
     public Task NotifyPhoneAsync(string? phone, string message, CancellationToken ct = default)
         => SafeAsync($"Phone {phone}", message, () => SendToPhoneAsync(phone, message, ct));
+
+    public Task NotifyPhoneAsync(string? phone, string message, IReadOnlyList<IReadOnlyList<NotificationButton>> buttons, CancellationToken ct = default)
+        => SafeAsync($"Phone {phone}", message, () => SendToPhoneAsync(phone, message, ct, buttons));
 
     public async Task NotifyAdminsAsync(string message, CancellationToken ct = default)
     {
@@ -73,7 +79,8 @@ public class TelegramNotificationSender : INotificationSender
     }
 
     /// <summary>Telefon -> chat_id -> sendMessage. Yuborilgan bo'lsa true.</summary>
-    private async Task<bool> SendToPhoneAsync(string? phone, string message, CancellationToken ct)
+    private async Task<bool> SendToPhoneAsync(string? phone, string message, CancellationToken ct,
+        IReadOnlyList<IReadOnlyList<NotificationButton>>? buttons = null)
     {
         if (string.IsNullOrWhiteSpace(phone))
         {
@@ -87,7 +94,10 @@ public class TelegramNotificationSender : INotificationSender
             .Select(l => (long?)l.ChatId)
             .FirstOrDefaultAsync(ct);
 
-        return chatId is not null && await _telegram.SendMessageAsync(chatId.Value, message, ct);
+        if (chatId is null) return false;
+        return buttons is { Count: > 0 }
+            ? await _telegram.SendMessageAsync(chatId.Value, message, buttons, ct)
+            : await _telegram.SendMessageAsync(chatId.Value, message, ct);
     }
 
     private async Task SafeAsync(string target, string message, Func<Task<bool>> send)

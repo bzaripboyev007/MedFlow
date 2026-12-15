@@ -1,5 +1,6 @@
 using MedFlow.Application.Common.Interfaces;
 using MedFlow.DataLayer.Repository.Persistence;
+using MedFlow.DataLayer.Repository.Persistence.Interceptors;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -13,7 +14,11 @@ public static class DependencyInjection
         var connectionString = configuration.GetConnectionString("Default")
             ?? throw new InvalidOperationException("ConnectionStrings:Default topilmadi.");
 
-        services.AddDbContext<MedFlowDbContext>(options => options.UseNpgsql(connectionString));
+        // Audit: ICurrentUser API qatlamida ro'yxatdan o'tadi (HttpContext'dan UserId)
+        services.AddScoped<AuditInterceptor>();
+        services.AddDbContext<MedFlowDbContext>((sp, options) => options
+            .UseNpgsql(connectionString)
+            .AddInterceptors(sp.GetRequiredService<AuditInterceptor>()));
 
         services.AddScoped<IUnitOfWork, UnitOfWork>();
 

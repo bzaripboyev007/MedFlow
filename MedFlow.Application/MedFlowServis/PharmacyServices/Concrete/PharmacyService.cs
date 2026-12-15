@@ -3,6 +3,7 @@ using MedFlow.Application.Common.Interfaces;
 using MedFlow.Application.Common.Mapping;
 using MedFlow.Domain.Entities;
 using Microsoft.EntityFrameworkCore;
+using MedFlow.Application.MedFlowServis.PharmacyServices.Stock;
 using StatusGeneric;
 
 namespace MedFlow.Application.MedFlowServis.PharmacyServices.Concrete;
@@ -10,10 +11,12 @@ namespace MedFlow.Application.MedFlowServis.PharmacyServices.Concrete;
 public class PharmacyService : StatusGenericHandler, IPharmacyService
 {
     private readonly IUnitOfWork _uow;
+    private readonly IMedicineStockService _stock;
 
-    public PharmacyService(IUnitOfWork uow)
+    public PharmacyService(IUnitOfWork uow, IMedicineStockService stock)
     {
         _uow = uow;
+        _stock = stock;
     }
 
     public async Task<MedicineDto?> CreateAsync(CreateMedicineRequest request, CancellationToken ct = default)
@@ -41,13 +44,21 @@ public class PharmacyService : StatusGenericHandler, IPharmacyService
             Name = name,
             Unit = string.IsNullOrWhiteSpace(request.Unit) ? "dona" : request.Unit.Trim(),
             Price = request.Price,
-            StockQty = request.StockQty,
+            StockQty = 0,
             MinStockLevel = request.MinStockLevel,
-            ExpiryDate = request.ExpiryDate
+            ExpiryDate = request.ExpiryDate,
+            ActiveIngredient = CleanIngredient(request.ActiveIngredient)
         };
 
         await _uow.Medicines.AddAsync(medicine, ct);
         await _uow.SaveChangesAsync(ct);
+
+        // Boshlang'ich qoldiq - birinchi partiya (qoldiq faqat partiyalar orqali o'zgaradi)
+        if (request.StockQty > 0)
+        {
+            await _stock.ReceiveAsync(medicine, request.StockQty, request.ExpiryDate, null, 0m, ct);
+            await _uow.SaveChangesAsync(ct);
+        }
 
         return EntityProjection<Medicine, MedicineDto>.Map(medicine);
     }
@@ -88,9 +99,14 @@ public class PharmacyService : StatusGenericHandler, IPharmacyService
 
         medicine.Name = request.Name.Trim();
         medicine.Unit = string.IsNullOrWhiteSpace(request.Unit) ? "dona" : request.Unit.Trim();
+        medicine.ActiveIngredient = CleanIngredient(request.ActiveIngredient);
         medicine.Price = request.Price;
         medicine.MinStockLevel = request.MinStockLevel;
-        medicine.ExpiryDate = request.ExpiryDate;
+        // Muddat endi partiyalardan hisoblanadi; faqat partiyasi yo'q (bo'sh) dori uchun qo'lda o'zgaradi
+        if (!await _uow.MedicineBatches.Query().AnyAsync(b => b.MedicineId == id, ct))
+        {
+            medicine.ExpiryDate = request.ExpiryDate;
+        }
 
         _uow.Medicines.Update(medicine);
         await _uow.SaveChangesAsync(ct);
@@ -98,11 +114,29 @@ public class PharmacyService : StatusGenericHandler, IPharmacyService
         return EntityProjection<Medicine, MedicineDto>.Map(medicine);
     }
 
-    public async Task<MedicineDto?> StockInAsync(int id, int quantity, CancellationToken ct = default)
+    public async Task<MedicineDto?> StockInAsync(int id, StockInRequest request, CancellationToken ct = default)
     {
-        if (quantity <= 0)
+        if (request.Quantity <= 0)
         {
             AddError("Miqdor 0 dan katta bo'lishi kerak.");
+            return null;
+        }
+
+        if (request.ExpiryDate is not { } expiry)
+        {
+            AddError("Partiyaning yaroqlilik muddatini kiriting.");
+            return null;
+        }
+
+        if (expiry.Date < ClinicClock.Today.ToDateTime(TimeOnly.MinValue))
+        {
+            AddError("Muddati o'tgan partiyani omborga qabul qilib bo'lmaydi.");
+            return null;
+        }
+
+        if (request.PurchasePrice < 0)
+        {
+            AddError("Xarid narxi manfiy bo'lishi mumkin emas.");
             return null;
         }
 
@@ -113,12 +147,91 @@ public class PharmacyService : StatusGenericHandler, IPharmacyService
             return null;
         }
 
-        medicine.StockQty += quantity;
-
-        _uow.Medicines.Update(medicine);
+        await _stock.ReceiveAsync(medicine, request.Quantity, expiry, request.BatchNo, request.PurchasePrice, ct);
         await _uow.SaveChangesAsync(ct);
 
         return EntityProjection<Medicine, MedicineDto>.Map(medicine);
+    }
+
+    public async Task<List<MedicineBatchDto>?> ListBatchesAsync(int medicineId, CancellationToken ct = default)
+    {
+        if (!await _uow.Medicines.Query().AnyAsync(m => m.Id == medicineId, ct))
+        {
+            AddError($"{nameof(Medicine)} (Id={medicineId}) topilmadi.");
+            return null;
+        }
+
+        // Qoldig'i bor partiyalar FEFO tartibida, keyin tugaganlari (tarix)
+        return (await BatchQuery()
+                .Where(b => b.MedicineId == medicineId)
+                .ToListAsync(ct))
+            .Select(ToBatchDto)
+            .OrderByDescending(b => b.RemainingQty > 0)
+            .ThenBy(b => b.ExpiryDate, StringComparer.Ordinal)
+            .ToList();
+    }
+
+    public async Task<List<MedicineBatchDto>> ListExpiredBatchesAsync(CancellationToken ct = default)
+    {
+        var today = ClinicClock.Today.ToDateTime(TimeOnly.MinValue);
+        return (await BatchQuery()
+                .Where(b => b.RemainingQty > 0 && b.ExpiryDate < today)
+                .OrderBy(b => b.ExpiryDate)
+                .ToListAsync(ct))
+            .Select(ToBatchDto)
+            .ToList();
+    }
+
+    public async Task<MedicineBatchDto?> WriteOffAsync(long batchId, CancellationToken ct = default)
+    {
+        var batch = await _uow.MedicineBatches.GetByIdAsync(batchId, ct);
+        if (batch is null)
+        {
+            AddError($"Partiya (Id={batchId}) topilmadi.");
+            return null;
+        }
+
+        if (batch.RemainingQty == 0)
+        {
+            AddError("Bu partiyada qoldiq yo'q.");
+            return null;
+        }
+
+        if (batch.ExpiryDate.Date >= ClinicClock.Today.ToDateTime(TimeOnly.MinValue))
+        {
+            AddError("Faqat muddati o'tgan partiya hisobdan chiqariladi.");
+            return null;
+        }
+
+        await _stock.WriteOffAsync(batch, ct);
+        await _uow.SaveChangesAsync(ct);
+
+        var saved = await BatchQuery().FirstAsync(b => b.Id == batchId, ct);
+        return ToBatchDto(saved);
+    }
+
+    private IQueryable<MedicineBatch> BatchQuery() =>
+        _uow.MedicineBatches.Query().Include(b => b.Medicine);
+
+    private static MedicineBatchDto ToBatchDto(MedicineBatch b)
+    {
+        var today = ClinicClock.Today.ToDateTime(TimeOnly.MinValue);
+        return new MedicineBatchDto
+        {
+            Id = b.Id,
+            MedicineId = b.MedicineId,
+            MedicineName = b.Medicine?.Name ?? string.Empty,
+            BatchNo = b.BatchNo,
+            ExpiryDate = b.ExpiryDate.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture),
+            ReceivedQty = b.ReceivedQty,
+            RemainingQty = b.RemainingQty,
+            PurchasePrice = b.PurchasePrice,
+            ReceivedAt = b.ReceivedAt,
+            IsExpired = b.ExpiryDate.Date < today,
+            IsExpiringSoon = b.ExpiryDate.Date < today.AddDays(SchedulingConstants.ExpirySoonThresholdDays),
+            WrittenOffQty = b.WrittenOffQty,
+            WrittenOffAt = b.WrittenOffAt
+        };
     }
 
     public async Task<List<MedicineDto>> GetAlertsAsync(CancellationToken ct = default)
@@ -153,5 +266,12 @@ public class PharmacyService : StatusGenericHandler, IPharmacyService
         }
 
         return true;
+    }
+
+    private static string? CleanIngredient(string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value)) return null;
+        var v = value.Trim();
+        return v.Length > 200 ? v[..200] : v;
     }
 }

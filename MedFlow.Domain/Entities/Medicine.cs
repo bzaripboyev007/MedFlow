@@ -40,6 +40,11 @@ public partial class Medicine : IHaveIdProp<int>
     [Column("EXPIRY_DATE", TypeName = "DATE")]
     public DateTime ExpiryDate { get; set; }
 
+    /// <summary>Ta'sir etuvchi modda / guruh ("sefazolin, sefalosporin") - allergiya ogohlantirishi uchun.</summary>
+    [Column("ACTIVE_INGREDIENT")]
+    [StringLength(200)]
+    public string ActiveIngredient { get; set; }
+
     /// <summary>
     /// PostgreSQL tizim ustuni xmin - concurrency token. Ikki hamshira bir vaqtda oxirgi dorini bersa,
     /// ikkinchisining SaveChanges'i DbUpdateConcurrencyException beradi (qoldiq manfiy bo'lmaydi).

@@ -3,6 +3,10 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using MedFlow.Application.Common;
 using MedFlow.Application.Common.Interfaces;
+using MedFlow.Application.MedFlowServis.FeedbackServices;
+using MedFlow.Application.MedFlowServis.FeedbackServices.Concrete;
+using MedFlow.Application.MedFlowServis.BookingServices.Concrete;
+using MedFlow.Application.MedFlowServis.SessionServices.Concrete;
 using MedFlow.Domain.Entities;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
@@ -79,6 +83,12 @@ public class TelegramBotPollingService : BackgroundService
 
     private async Task HandleUpdateAsync(HttpClient http, TelegramUpdate update, CancellationToken ct)
     {
+        if (update.CallbackQuery is not null)
+        {
+            await HandleCallbackAsync(http, update.CallbackQuery, ct);
+            return;
+        }
+
         var message = update.Message;
         if (message?.Chat is null)
             return;
@@ -210,6 +220,94 @@ public class TelegramBotPollingService : BackgroundService
             removeKeyboard: true);
     }
 
+    /// <summary>
+    /// Inline tugma bosildi: baho ("fb:{b|c}:{id}:{score}"), seansni ko'chirish ("rs:{id}"),
+    /// bronni bekor qilish ("bc:{id}" -> tasdiq "bcy:{id}" / "bcn:{id}").
+    /// </summary>
+    private async Task HandleCallbackAsync(HttpClient http, TelegramCallbackQuery callback, CancellationToken ct)
+    {
+        var chatId = callback.Message?.Chat?.Id;
+        var messageId = callback.Message?.MessageId;
+        var original = callback.Message?.Text ?? string.Empty;
+        var parts = callback.Data?.Split(':') ?? Array.Empty<string>();
+        string answer;
+        object? keepButtons = null;
+
+        try
+        {
+            if (chatId is null || parts.Length < 2 || !long.TryParse(parts[parts[0] == FeedbackButtons.Prefix ? 2 : 1], out var id))
+            {
+                answer = "Noma'lum so'rov.";
+            }
+            else
+            {
+                using var scope = _scopeFactory.CreateScope();
+                var sp = scope.ServiceProvider;
+
+                switch (parts[0])
+                {
+                    case FeedbackButtons.Prefix when parts.Length == 4 && int.TryParse(parts[3], out var score):
+                        answer = await sp.GetRequiredService<IFeedbackService>()
+                            .SubmitFromTelegramAsync(parts[1], id, score, chatId.Value, ct);
+                        break;
+
+                    case TelegramActions.PostponeSession:
+                        answer = await sp.GetRequiredService<ISessionService>()
+                            .PostponeFromTelegramAsync(id, chatId.Value, ct);
+                        break;
+
+                    case TelegramActions.CancelBooking:
+                        // Tasodifiy bosilmasin - tasdiq so'raymiz
+                        answer = "Bronni rostdan ham bekor qilasizmi?";
+                        keepButtons = new
+                        {
+                            inline_keyboard = new[]
+                            {
+                                new[]
+                                {
+                                    new { text = "✅ Ha, bekor qilish", callback_data = $"{TelegramActions.CancelBookingYes}:{id}" },
+                                    new { text = "↩️ Yo'q", callback_data = $"{TelegramActions.CancelBookingNo}:{id}" }
+                                }
+                            }
+                        };
+                        break;
+
+                    case TelegramActions.CancelBookingYes:
+                        answer = await sp.GetRequiredService<IBookingService>()
+                            .PatientCancelFromTelegramAsync(id, chatId.Value, ct);
+                        break;
+
+                    case TelegramActions.CancelBookingNo:
+                        answer = "Bron saqlab qolindi.";
+                        break;
+
+                    default:
+                        answer = "Noma'lum so'rov.";
+                        break;
+                }
+            }
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _logger.LogError(ex, "Telegram tugmasi ishlamadi (data={Data}).", callback.Data);
+            answer = "Xatolik yuz berdi, keyinroq urinib ko'ring.";
+        }
+
+        // Tugma "aylanib" turmasligi uchun javob
+        await http.PostAsJsonAsync($"https://api.telegram.org/bot{_botToken}/answerCallbackQuery",
+            new { callback_query_id = callback.Id, text = answer.Split('\n')[0] }, ct);
+
+        if (chatId is null || messageId is null) return;
+
+        // Asl xabar matni saqlanadi (oldingi javob qatori bo'lsa - almashtiriladi), tugmalar olib tashlanadi
+        var baseText = original.Split("\n\n— ")[0];
+        var text = $"{baseText}\n\n— {answer}";
+        object payload = keepButtons is null
+            ? new { chat_id = chatId.Value, message_id = messageId.Value, text }
+            : new { chat_id = chatId.Value, message_id = messageId.Value, text, reply_markup = keepButtons };
+        await http.PostAsJsonAsync($"https://api.telegram.org/bot{_botToken}/editMessageText", payload, ct);
+    }
+
     private async Task SendMessageAsync(HttpClient http, long chatId, string text, CancellationToken ct, bool removeKeyboard = false)
     {
         var payload = new
@@ -238,10 +336,31 @@ public class TelegramBotPollingService : BackgroundService
 
         [JsonPropertyName("message")]
         public TelegramMessage? Message { get; set; }
+
+        [JsonPropertyName("callback_query")]
+        public TelegramCallbackQuery? CallbackQuery { get; set; }
+    }
+
+    private sealed class TelegramCallbackQuery
+    {
+        [JsonPropertyName("id")]
+        public string Id { get; set; } = null!;
+
+        [JsonPropertyName("from")]
+        public TelegramUser? From { get; set; }
+
+        [JsonPropertyName("message")]
+        public TelegramMessage? Message { get; set; }
+
+        [JsonPropertyName("data")]
+        public string? Data { get; set; }
     }
 
     private sealed class TelegramMessage
     {
+        [JsonPropertyName("message_id")]
+        public long MessageId { get; set; }
+
         [JsonPropertyName("chat")]
         public TelegramChat? Chat { get; set; }
 

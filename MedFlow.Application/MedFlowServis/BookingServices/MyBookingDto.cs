@@ -9,7 +9,7 @@ namespace MedFlow.Application.MedFlowServis.BookingServices;
 /// Maydonlar <see cref="Booking"/> modelidan olinadi (ILinkToEntity): nomi bir xillari avtomatik,
 /// farqlilari <see cref="GetListBronDtoConfig"/> da.
 /// </summary>
-public class GetListBronDto : BaseListDto<long>, ILinkToEntity<Booking>, IHaveStatusId, IHaveBookingMedicines, IHaveBookingPayments
+public class GetListBronDto : BaseListDto<long>, ILinkToEntity<Booking>, IHaveStatusId, IHaveBookingMedicines, IHaveBookingPayments, MedFlow.Application.MedFlowServis.FeedbackServices.IHaveBookingFeedback
 {
     // Id - BaseListDto'da.
     public string FullName { get; set; } = null!;
@@ -18,6 +18,8 @@ public class GetListBronDto : BaseListDto<long>, ILinkToEntity<Booking>, IHaveSt
     public string Phone { get; set; } = null!;
     public string BookingDate { get; set; } = null!;
     public string BookingTime { get; set; } = null!;
+    public int NurseId { get; set; }
+    public long? ConvertedCourseId { get; set; }
     public string NurseName { get; set; } = null!;
     public decimal TotalPrice { get; set; }
     /// <summary>"home" yoki "clinic".</summary>
@@ -47,4 +49,11 @@ public class GetListBronDto : BaseListDto<long>, ILinkToEntity<Booking>, IHaveSt
 
     /// <summary>Qolgan qarz: jami - to'langan (0 dan kam emas).</summary>
     public decimal Debt => Math.Max(0m, GrandTotal - PaidTotal);
+
+    /// <summary>Bemor bahosi (1..5), baholanmagan bo'lsa null.</summary>
+    [IgnoreMap]
+    public int? FeedbackScore { get; set; }
+
+    [IgnoreMap]
+    public string? FeedbackComment { get; set; }
 }

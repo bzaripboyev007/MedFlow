@@ -25,4 +25,7 @@ public class AddBookingMedicineRequest
 {
     public int MedicineId { get; set; }
     public int Quantity { get; set; } = 1;
+
+    /// <summary>Hamshira allergiya ogohlantirishini ko'rib, baribir berishni tasdiqladi.</summary>
+    public bool AllergyAcknowledged { get; set; }
 }

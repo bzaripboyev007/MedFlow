@@ -29,6 +29,9 @@ public class MedFlowDbContext : DbContext
     public DbSet<NurseWorkSchedule> NurseWorkSchedules => Set<NurseWorkSchedule>();
     public DbSet<NurseLeave> NurseLeaves => Set<NurseLeave>();
     public DbSet<BookingPayment> BookingPayments => Set<BookingPayment>();
+    public DbSet<MedicineBatch> MedicineBatches => Set<MedicineBatch>();
+    public DbSet<AuditLog> AuditLogs => Set<AuditLog>();
+    public DbSet<NurseFeedback> NurseFeedbacks => Set<NurseFeedback>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

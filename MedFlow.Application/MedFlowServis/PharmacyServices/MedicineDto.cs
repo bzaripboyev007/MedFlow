@@ -16,6 +16,7 @@ public class MedicineDto : BaseListDto<int>, ILinkToEntity<Medicine>
     public int StockQty { get; set; }
     public int MinStockLevel { get; set; }
     public DateTime ExpiryDate { get; set; }
+    public string? ActiveIngredient { get; set; }
     public bool IsLowStock { get; set; }
     public bool IsExpiringSoon { get; set; }
 }

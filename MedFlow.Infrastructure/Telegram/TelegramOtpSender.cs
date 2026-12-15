@@ -19,7 +19,21 @@ public class TelegramOtpSender : ITelegramOtpSender
         _botToken = configuration["Telegram:BotToken"];
     }
 
-    public async Task<bool> SendMessageAsync(long chatId, string text, CancellationToken ct = default)
+    public Task<bool> SendMessageAsync(long chatId, string text, CancellationToken ct = default)
+        => PostAsync(chatId, new { chat_id = chatId, text }, ct);
+
+    public Task<bool> SendMessageAsync(long chatId, string text, IReadOnlyList<IReadOnlyList<NotificationButton>> buttons, CancellationToken ct = default)
+        => PostAsync(chatId, new
+        {
+            chat_id = chatId,
+            text,
+            reply_markup = new
+            {
+                inline_keyboard = buttons.Select(row => row.Select(b => new { text = b.Text, callback_data = b.CallbackData }).ToArray()).ToArray()
+            }
+        }, ct);
+
+    private async Task<bool> PostAsync(long chatId, object payload, CancellationToken ct)
     {
         if (string.IsNullOrWhiteSpace(_botToken))
         {
@@ -31,7 +45,7 @@ public class TelegramOtpSender : ITelegramOtpSender
         {
             var response = await _httpClient.PostAsJsonAsync(
                 $"https://api.telegram.org/bot{_botToken}/sendMessage",
-                new { chat_id = chatId, text },
+                payload,
                 ct);
 
             if (!response.IsSuccessStatusCode)

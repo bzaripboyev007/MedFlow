@@ -81,6 +81,13 @@ public enum PaymentMethod
     Payme = 4
 }
 
+/// <summary>Baho qayerdan kelgan.</summary>
+public enum FeedbackSource
+{
+    Web = 1,
+    Telegram = 2
+}
+
 public enum UserRole
 {
     Patient = 1,

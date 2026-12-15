@@ -46,7 +46,8 @@ public class ReminderService : IReminderService
 
             await _notifications.NotifyPatientAsync(session.Course.PatientId,
                 $"⏰ Eslatma: bugun {session.ScheduledAt:HH:mm} da muolaja ({session.SeqNo}/{session.Course.TotalSessions}).\n" +
-                $"Hamshira: {session.Nurse.FullName}\n{place}", ct);
+                $"Hamshira: {session.Nurse.FullName}\n{place}",
+                new[] { new[] { new NotificationButton("🔁 Ko'chirish", $"{TelegramActions.PostponeSession}:{session.Id}") } }, ct);
 
             session.ReminderSentAt = DateTimeOffset.UtcNow;
             _uow.Sessions.Update(session);
@@ -80,7 +81,8 @@ public class ReminderService : IReminderService
 
             await _notifications.NotifyPhoneAsync(booking.Phone,
                 $"⏰ Eslatma: bugun {booking.BookingTime} da tashrif (bron #{booking.Id}).\n" +
-                $"Hamshira: {booking.Nurse?.FullName}\n{place}", ct);
+                $"Hamshira: {booking.Nurse?.FullName}\n{place}",
+                new[] { new[] { new NotificationButton("❌ Bekor qilish", $"{TelegramActions.CancelBooking}:{booking.Id}") } }, ct);
 
             booking.ReminderSentAt = DateTimeOffset.UtcNow;
             _uow.Bookings.Update(booking);

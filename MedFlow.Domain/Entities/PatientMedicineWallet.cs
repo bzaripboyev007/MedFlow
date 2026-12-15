@@ -22,6 +22,14 @@ public partial class PatientMedicineWallet : IHaveIdProp<long>
     [Precision(10)]
     public int MedicineId { get; set; }
 
+    /// <summary>Qaysi partiyadan berilgan (FEFO). Eski yozuvlarda null.</summary>
+    [Column("BATCH_ID")]
+    [Precision(19)]
+    public long? BatchId { get; set; }
+
+    [ForeignKey(nameof(BatchId))]
+    public virtual MedicineBatch Batch { get; set; }
+
     [Column("PURCHASED_QTY")]
     public int PurchasedQty { get; set; }
 

@@ -3,6 +3,7 @@ using MedFlow.Application.Common.Mapping;
 using MedFlow.Domain.Entities;
 using MedFlow.Domain.Enums;
 using Microsoft.EntityFrameworkCore;
+using MedFlow.Application.MedFlowServis.PharmacyServices.Stock;
 using StatusGeneric;
 
 namespace MedFlow.Application.MedFlowServis.WalletServices.Concrete;
@@ -10,10 +11,12 @@ namespace MedFlow.Application.MedFlowServis.WalletServices.Concrete;
 public class WalletService : StatusGenericHandler, IWalletService
 {
     private readonly IUnitOfWork _uow;
+    private readonly IMedicineStockService _stock;
 
-    public WalletService(IUnitOfWork uow)
+    public WalletService(IUnitOfWork uow, IMedicineStockService stock)
     {
         _uow = uow;
+        _stock = stock;
     }
 
     public async Task<WalletEntryDto?> PurchaseAsync(long patientId, PurchaseWalletRequest request, CancellationToken ct = default)
@@ -37,30 +40,58 @@ public class WalletService : StatusGenericHandler, IWalletService
             return null;
         }
 
+        // Dorixonadan - FEFO bo'yicha partiyalardan; har partiya shkafda alohida yozuv (qaytarilsa o'z partiyasiga)
+        var parts = new List<(long? BatchId, int Qty)>();
         if (request.Source == WalletSource.Pharmacy)
         {
-            if (medicine.StockQty < request.Quantity)
+            var takes = await _stock.TakeAsync(medicine, request.Quantity, ct);
+            if (takes is null)
             {
-                AddError("Omborda yetarli dori qoldig'i yo'q.");
+                AddError("Omborda muddati o'tmagan yetarli dori qoldig'i yo'q.");
                 return null;
             }
 
-            medicine.StockQty -= request.Quantity;
-            _uow.Medicines.Update(medicine);
+            parts.AddRange(takes.Select(t => ((long?)t.BatchId, t.Quantity)));
+        }
+        else
+        {
+            parts.Add((null, request.Quantity));
         }
 
-        var entry = new PatientMedicineWallet
+        var now = DateTimeOffset.UtcNow;
+        var entries = parts.Select(p => new PatientMedicineWallet
         {
             PatientId = patientId,
             MedicineId = medicine.Id,
-            PurchasedQty = request.Quantity,
-            RemainingQty = request.Quantity,
+            BatchId = p.BatchId,
+            PurchasedQty = p.Qty,
+            RemainingQty = p.Qty,
             Source = request.Source,
-            PurchasedAt = DateTimeOffset.UtcNow
-        };
+            PurchasedAt = now
+        }).ToList();
 
-        await _uow.WalletEntries.AddAsync(entry, ct);
+        foreach (var e in entries)
+        {
+            await _uow.WalletEntries.AddAsync(e, ct);
+        }
+
         await _uow.SaveChangesAsync(ct);
+
+        // Javob - umumiy xarid (bir nechta partiyaga bo'lingan bo'lsa ham bitta qator ko'rinishida)
+        var entry = entries[0];
+        if (entries.Count > 1)
+        {
+            entry = new PatientMedicineWallet
+            {
+                Id = entries[0].Id,
+                PatientId = patientId,
+                MedicineId = medicine.Id,
+                PurchasedQty = request.Quantity,
+                RemainingQty = request.Quantity,
+                Source = request.Source,
+                PurchasedAt = now
+            };
+        }
 
         var dto = EntityProjection<PatientMedicineWallet, WalletEntryDto>.Map(entry);
         dto.MedicineName = medicine.Name;
@@ -122,8 +153,8 @@ public class WalletService : StatusGenericHandler, IWalletService
         {
             if (action == WalletLeftoverAction.ReturnToStock)
             {
-                entry.Medicine.StockQty += entry.RemainingQty;
-                _uow.Medicines.Update(entry.Medicine);
+                // O'zi olingan partiyaga qaytadi (muddati to'g'ri qoladi)
+                await _stock.ReturnAsync(entry.Medicine, entry.BatchId, entry.RemainingQty, ct);
             }
             else
             {

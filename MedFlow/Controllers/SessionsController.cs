@@ -93,6 +93,29 @@ public class SessionsController : ApiControllerBase
         return FromStatus(result, _sessions);
     }
 
+    /// <summary>
+    /// Bemor (yoki admin) seansni ko'chiradi: shu va keyingi seanslar hamshira bo'sh bo'lgan eng yaqin kunga suriladi.
+    /// Kamida 45 daqiqa oldin.
+    /// </summary>
+    [HttpPost("{id:long}")]
+    [Authorize]
+    public async Task<ActionResult<SessionDto>> Postpone(long id, CancellationToken ct)
+    {
+        if (User.IsNurse())
+        {
+            return Forbid();
+        }
+
+        var (_, error) = await ResolveAccessibleSessionAsync(id, ct);
+        if (error is not null)
+        {
+            return error;
+        }
+
+        var result = await _sessions.PostponeAsync(id, ct);
+        return FromStatus(result, _sessions);
+    }
+
     [HttpPost("{id:long}")]
     [Authorize(Policy = PermissionCode.SessionIssueMedicine)]
     public async Task<ActionResult<List<MedicineIssueDto>>> IssueMedicine(long id, [FromBody] IssueMedicineRequest request, CancellationToken ct)
@@ -103,7 +126,7 @@ public class SessionsController : ApiControllerBase
             return error;
         }
 
-        var result = await _sessions.IssueMedicineAsync(id, request.MedicineId, request.Quantity, ct);
+        var result = await _sessions.IssueMedicineAsync(id, request.MedicineId, request.Quantity, request.AllergyAcknowledged, ct);
         return FromStatus(result, _sessions);
     }
 

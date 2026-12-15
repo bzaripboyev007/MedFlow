@@ -18,6 +18,21 @@ public class BookingConfiguration : IEntityTypeConfiguration<Booking>
             .HasForeignKey(b => b.StatusId)
             .OnDelete(DeleteBehavior.Restrict);
 
+        builder.HasOne<Patient>()
+            .WithMany()
+            .HasForeignKey(b => b.PatientId)
+            .OnDelete(DeleteBehavior.SetNull);
+
+        builder.HasOne<TreatmentCourse>()
+            .WithMany()
+            .HasForeignKey(b => b.ConvertedCourseId)
+            .OnDelete(DeleteBehavior.SetNull);
+
+        // Bitta bron faqat bitta kursga aylanadi va bitta kurs bitta bronga bog'lanadi.
+        builder.HasIndex(b => b.ConvertedCourseId)
+            .IsUnique()
+            .HasFilter("\"CONVERTED_COURSE_ID\" IS NOT NULL");
+
         builder.HasIndex(b => b.CreatedAt);
         builder.HasIndex(b => new { b.NurseId, b.BookingDate });
     }

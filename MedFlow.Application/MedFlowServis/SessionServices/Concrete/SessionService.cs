@@ -5,6 +5,7 @@ using MedFlow.Application.MedFlowServis.NurseAvailabilityServices.Concrete;
 using MedFlow.Domain.Entities;
 using MedFlow.Domain.Enums;
 using Microsoft.EntityFrameworkCore;
+using MedFlow.Application.MedFlowServis.PharmacyServices.Stock;
 using StatusGeneric;
 
 namespace MedFlow.Application.MedFlowServis.SessionServices.Concrete;
@@ -18,9 +19,12 @@ public class SessionService : StatusGenericHandler, ISessionService
     private readonly INotificationSender _notifications;
     private readonly INurseAvailabilityService _availability;
 
-    public SessionService(IUnitOfWork uow, INotificationSender notifications, INurseAvailabilityService availability)
+    private readonly IMedicineStockService _stock;
+
+    public SessionService(IUnitOfWork uow, INotificationSender notifications, INurseAvailabilityService availability, IMedicineStockService stock)
     {
         _uow = uow;
+        _stock = stock;
         _notifications = notifications;
         _availability = availability;
     }
@@ -109,13 +113,24 @@ public class SessionService : StatusGenericHandler, ISessionService
         // Kurs ochiq seans qolmaganda yakunlanadi. Faqat "CompletedSessions >= TotalSessions"
         // sharti bilan bitta seans 'Missed' bo'lgan kurs hech qachon 'Done' bo'lmas edi
         // (va unga to'lov yaratib bo'lmasdi).
+        var courseFinished = false;
         if (!await HasOpenSessionsAsync(course.Id, session.Id, ct))
         {
             course.Status = CourseStatus.Done;
+            courseFinished = true;
         }
 
         _uow.Courses.Update(course);
         await _uow.SaveChangesAsync(ct);
+
+        if (courseFinished)
+        {
+            // Kurs tugadi - bemordan hamshira bahosini so'raymiz (Telegram ⭐1..⭐5)
+            await _notifications.NotifyPatientAsync(course.PatientId,
+                $"✅ Davolash kursi #{course.Id} yakunlandi. Hamshira xizmatini baholang:",
+                MedFlow.Application.MedFlowServis.FeedbackServices.FeedbackButtons.For(
+                    MedFlow.Application.MedFlowServis.FeedbackServices.FeedbackButtons.CourseKind, course.Id), ct);
+        }
 
         return EntityProjection<Session, SessionDto>.Map(session);
     }
@@ -156,7 +171,7 @@ public class SessionService : StatusGenericHandler, ISessionService
         return EntityProjection<Session, SessionDto>.Map(session);
     }
 
-    public async Task<List<MedicineIssueDto>> IssueMedicineAsync(long sessionId, int medicineId, int quantity, CancellationToken ct = default)
+    public async Task<List<MedicineIssueDto>> IssueMedicineAsync(long sessionId, int medicineId, int quantity, bool allergyAcknowledged = false, CancellationToken ct = default)
     {
         if (quantity <= 0)
         {
@@ -187,6 +202,21 @@ public class SessionService : StatusGenericHandler, ISessionService
 
         var patientId = session.Course.PatientId;
 
+        // Allergiya: ogohlantirish + tasdiq (avtomatik taqiq emas - matnli moslik 100% ishonchli emas)
+        if (!allergyAcknowledged)
+        {
+            var allergies = await _uow.Patients.Query()
+                .Where(p => p.Id == patientId)
+                .Select(p => p.Allergies)
+                .FirstOrDefaultAsync(ct);
+            if (AllergyMatcher.FindConflict(allergies, medicine.Name, medicine.ActiveIngredient) is not null)
+            {
+                AddError($"{AllergyMatcher.ErrorPrefix} bemor kartasida \"{allergies!.Trim()}\" qayd etilgan - \"{medicine.Name}\" mos kelishi mumkin. " +
+                         "Shifokor ko'rsatmasini tekshiring.");
+                return new List<MedicineIssueDto>();
+            }
+        }
+
         var walletEntries = await _uow.WalletEntries.Query()
             .Where(w => w.PatientId == patientId && w.MedicineId == medicineId && w.RemainingQty > 0)
             .OrderBy(w => w.PurchasedAt)
@@ -195,9 +225,10 @@ public class SessionService : StatusGenericHandler, ISessionService
         // Avval yetarliligini tekshiramiz, keyin o'zgartiramiz: aks holda shkaf qoldig'i kamaytirilib,
         // ombor yetmay qolganda xatolik qaytarilardi.
         var fromPharmacy = Math.Max(0, quantity - walletEntries.Sum(w => w.RemainingQty));
-        if (fromPharmacy > medicine.StockQty)
+        // Ombordan faqat muddati o'tmagan partiyalar hisoblanadi (FEFO)
+        if (fromPharmacy > 0 && fromPharmacy > await _stock.GetUsableQtyAsync(medicineId, ct))
         {
-            AddError("Bemor shkafida yetarli dori yo'q va omborda ham yetarli qoldiq yo'q.");
+            AddError("Bemor shkafida yetarli dori yo'q va omborda ham muddati o'tmagan yetarli qoldiq yo'q.");
             return new List<MedicineIssueDto>();
         }
 
@@ -228,22 +259,31 @@ public class SessionService : StatusGenericHandler, ISessionService
 
         if (remaining > 0)
         {
-            medicine.StockQty -= remaining;
-            _uow.Medicines.Update(medicine);
-
-            var pharmacyIssue = new MedicineIssue
+            // FEFO: eng yaqin muddatli partiyadan; har partiya - alohida berish yozuvi
+            var takes = await _stock.TakeAsync(medicine, remaining, ct);
+            if (takes is null)
             {
-                MedicineId = medicineId,
-                PatientId = patientId,
-                NurseId = session.NurseId,
-                SessionId = session.Id,
-                Quantity = remaining,
-                Source = IssueSource.Pharmacy,
-                PriceAtIssue = medicine.Price * remaining,
-                IssuedAt = DateTimeOffset.UtcNow
-            };
-            await _uow.MedicineIssues.AddAsync(pharmacyIssue, ct);
-            results.Add(pharmacyIssue);
+                AddError("Omborda muddati o'tmagan yetarli dori yo'q.");
+                return new List<MedicineIssueDto>();
+            }
+
+            foreach (var take in takes)
+            {
+                var pharmacyIssue = new MedicineIssue
+                {
+                    MedicineId = medicineId,
+                    BatchId = take.BatchId,
+                    PatientId = patientId,
+                    NurseId = session.NurseId,
+                    SessionId = session.Id,
+                    Quantity = take.Quantity,
+                    Source = IssueSource.Pharmacy,
+                    PriceAtIssue = medicine.Price * take.Quantity,
+                    IssuedAt = DateTimeOffset.UtcNow
+                };
+                await _uow.MedicineIssues.AddAsync(pharmacyIssue, ct);
+                results.Add(pharmacyIssue);
+            }
         }
 
         await _uow.SaveChangesAsync(ct);
@@ -309,7 +349,7 @@ public class SessionService : StatusGenericHandler, ISessionService
                            && (s.Status == SessionStatus.Pending || s.Status == SessionStatus.Arrived || s.Status == SessionStatus.InProgress), ct);
     }
 
-    private async Task RescheduleRemainingAsync(long courseId, int fromSeqNo, CancellationToken ct)
+    private async Task RescheduleRemainingAsync(long courseId, int fromSeqNo, CancellationToken ct, string? reason = null)
     {
         var remaining = await _uow.Sessions.Query()
             .Where(s => s.CourseId == courseId && s.SeqNo > fromSeqNo && s.Status == SessionStatus.Pending)
@@ -336,7 +376,7 @@ public class SessionService : StatusGenericHandler, ISessionService
         if (course is not null)
         {
             var next = remaining[0].ScheduledAt;
-            var text = $"⚠️ Bitta seans o'tkazib yuborildi. Qolgan {remaining.Count} ta seans {shiftDays} kunga surildi.\n" +
+            var text = $"{reason ?? "⚠️ Bitta seans o'tkazib yuborildi."} Qolgan {remaining.Count} ta seans {shiftDays} kunga surildi.\n" +
                        $"Keyingi seans: {next:dd.MM.yyyy HH:mm}";
             await _notifications.NotifyPatientAsync(course.PatientId, text, ct);
             foreach (var nurseId in remaining.Select(s => s.NurseId).Distinct())
@@ -379,6 +419,69 @@ public class SessionService : StatusGenericHandler, ISessionService
         }
 
         return null;
+    }
+
+    public async Task<SessionDto?> PostponeAsync(long sessionId, CancellationToken ct = default)
+    {
+        var session = await LoadSessionAsync(sessionId, ct);
+        if (session is null)
+        {
+            AddError($"{nameof(Session)} (Id={sessionId}) topilmadi.");
+            return null;
+        }
+
+        if (session.Status != SessionStatus.Pending)
+        {
+            AddError("Faqat hali boshlanmagan seansni ko'chirish mumkin.");
+            return null;
+        }
+
+        if (session.Course.Status is CourseStatus.Cancelled or CourseStatus.Done)
+        {
+            AddError("Kurs yakunlangan yoki bekor qilingan.");
+            return null;
+        }
+
+        if (session.ScheduledAt - ClinicClock.Now < TimeSpan.FromMinutes(SchedulingConstants.MinPatientChangeNoticeMinutes))
+        {
+            AddError($"Seansni kamida {SchedulingConstants.MinPatientChangeNoticeMinutes} daqiqa oldin ko'chirish mumkin. Klinikaga qo'ng'iroq qiling.");
+            return null;
+        }
+
+        // Shu seans va undan keyingilari bir blok bo'lib hamshira bo'sh bo'lgan eng yaqin kunga suriladi;
+        // bemor va hamshiraga xabar RescheduleRemainingAsync ichida yuboriladi.
+        var oldAt = session.ScheduledAt;
+        await RescheduleRemainingAsync(session.CourseId, session.SeqNo - 1, ct,
+            reason: $"🔁 {oldAt:dd.MM HH:mm} dagi seans bemor iltimosi bilan ko'chirildi.");
+
+        return EntityProjection<Session, SessionDto>.Map(session);
+    }
+
+    public async Task<string> PostponeFromTelegramAsync(long sessionId, long chatId, CancellationToken ct = default)
+    {
+        var chatPhone = await _uow.TelegramLinks.Query()
+            .Where(l => l.ChatId == chatId)
+            .Select(l => l.PhoneNumber)
+            .FirstOrDefaultAsync(ct);
+
+        var owner = await _uow.Sessions.Query()
+            .Where(s => s.Id == sessionId)
+            .Select(s => new { s.Course.Patient.Phone, ParentPhone = s.Course.Patient.Parent != null ? s.Course.Patient.Parent.Phone : null })
+            .FirstOrDefaultAsync(ct);
+
+        if (owner is null || chatPhone is null
+            || !(PhoneNumberNormalizer.SameNumber(chatPhone, owner.Phone) || PhoneNumberNormalizer.SameNumber(chatPhone, owner.ParentPhone)))
+        {
+            return "Seans topilmadi.";
+        }
+
+        var result = await PostponeAsync(sessionId, ct);
+        if (result is null || !IsValid)
+        {
+            return "❌ " + (Errors.Select(e => e.ErrorResult.ErrorMessage).FirstOrDefault() ?? "Ko'chirib bo'lmadi.");
+        }
+
+        return $"✅ Seans ko'chirildi. Yangi vaqt: {result.ScheduledAt:dd.MM.yyyy HH:mm}";
     }
 
     private async Task<Session?> LoadSessionAsync(long id, CancellationToken ct)
@@ -430,6 +533,13 @@ public class SessionService : StatusGenericHandler, ISessionService
             })
             .ToListAsync(ct);
 
+        // Bronlarda bemor kartasi bog'lanmagan - allergiyani telefon/ism bo'yicha topamiz
+        var bookingAllergies = new Dictionary<long, string?>();
+        foreach (var b in bookings)
+        {
+            bookingAllergies[b.Id] = await BookingAllergyLookup.FindAsync(_uow, b.Phone, b.FullName, ct);
+        }
+
         var items = sessions
             .Select(s => new NurseDayItemDto
             {
@@ -455,7 +565,8 @@ public class SessionService : StatusGenericHandler, ISessionService
                 PatientPhone = b.Phone,
                 IsHome = b.IsHome,
                 Address = b.Address,
-                Landmark = b.Landmark
+                Landmark = b.Landmark,
+                Allergies = bookingAllergies[b.Id]
             }))
             .OrderBy(i => i.Time, StringComparer.Ordinal)
             .ToList();

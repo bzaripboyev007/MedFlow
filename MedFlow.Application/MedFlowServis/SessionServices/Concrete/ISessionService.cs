@@ -9,8 +9,14 @@ public interface ISessionService : IStatusGeneric
     Task<SessionDto?> ArriveAsync(long sessionId, CancellationToken ct = default);
     Task<SessionDto?> CompleteAsync(long sessionId, string? notes, CancellationToken ct = default);
     Task<SessionDto?> MarkMissedAsync(long sessionId, CancellationToken ct = default);
-    Task<List<MedicineIssueDto>> IssueMedicineAsync(long sessionId, int medicineId, int quantity, CancellationToken ct = default);
+    Task<List<MedicineIssueDto>> IssueMedicineAsync(long sessionId, int medicineId, int quantity, bool allergyAcknowledged = false, CancellationToken ct = default);
     Task<int> SweepMissedSessionsAsync(CancellationToken ct = default);
+
+    /// <summary>Bemor iltimosi: seans (va keyingilari) hamshira bo'sh bo'lgan eng yaqin kunga suriladi.</summary>
+    Task<SessionDto?> PostponeAsync(long sessionId, CancellationToken ct = default);
+
+    /// <summary>Telegram "🔁 Ko'chirish" tugmasidan: chat egasi tekshiriladi, javob matni qaytadi.</summary>
+    Task<string> PostponeFromTelegramAsync(long sessionId, long chatId, CancellationToken ct = default);
 
     /// <summary>Hamshiraning shu kundagi tashriflari (kurs seanslari + onlayn bronlar), vaqt bo'yicha.</summary>
     Task<List<NurseDayItemDto>> GetNurseDayAsync(int nurseId, DateOnly day, CancellationToken ct = default);

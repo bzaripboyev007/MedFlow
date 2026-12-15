@@ -5,7 +5,7 @@ public interface INurseAvailabilityService
     /// <summary>Hamshira berilgan barcha vaqtlarda bo'shmi (mavjud band seanslar/bronlar bilan to'qnashmaydimi).</summary>
     /// <param name="excludeCourseId">Shu kursning o'z seanslari bandlik deb hisoblanmaydi (kursni surishda kerak).</param>
     /// <param name="newIsHome">Yangi tashrif uyga bo'lsa - hamshiraning yo'l vaqti ham hisobga olinadi.</param>
-    Task<bool> IsAvailableForAllAsync(int nurseId, IEnumerable<DateTimeOffset> times, CancellationToken ct = default, long? excludeCourseId = null, bool newIsHome = false);
+    Task<bool> IsAvailableForAllAsync(int nurseId, IEnumerable<DateTimeOffset> times, CancellationToken ct = default, long? excludeCourseId = null, bool newIsHome = false, long? excludeBookingId = null);
 
     /// <summary>
     /// Hamshiraning bir kunda band bo'lgan vaqt oynalari (seanslar + faol bronlar).

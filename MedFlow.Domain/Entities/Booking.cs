@@ -93,6 +93,16 @@ public partial class Booking : IHaveIdProp<long>
     [Column("DELETED_AT")]
     public DateTimeOffset? DeletedAt { get; set; }
 
+    /// <summary>Bron kursga aylantirilganda bog'langan bemor kartasi (telefon bo'yicha emas, aniq bog'lanish).</summary>
+    [Column("PATIENT_ID")]
+    [Precision(19)]
+    public long? PatientId { get; set; }
+
+    /// <summary>Shu bronning davomi bo'lgan davolash kursi (bron "birinchi aloqa", kurs - "davolash").</summary>
+    [Column("CONVERTED_COURSE_ID")]
+    [Precision(19)]
+    public long? ConvertedCourseId { get; set; }
+
     [ForeignKey(nameof(NurseId))]
     public virtual Nurse Nurse { get; set; } = null!;
 

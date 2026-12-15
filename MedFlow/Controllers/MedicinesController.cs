@@ -57,7 +57,7 @@ public class MedicinesController : ApiControllerBase
     [Authorize(Policy = PermissionCode.MedicineManage)]
     public async Task<ActionResult<MedicineDto>> StockIn(int id, [FromBody] StockInRequest request, CancellationToken ct)
     {
-        var result = await _pharmacy.StockInAsync(id, request.Quantity, ct);
+        var result = await _pharmacy.StockInAsync(id, request, ct);
         return FromStatus(result, _pharmacy);
     }
 
@@ -65,6 +65,33 @@ public class MedicinesController : ApiControllerBase
     public async Task<ActionResult<List<MedicineDto>>> GetAlerts(CancellationToken ct)
     {
         var result = await _pharmacy.GetAlertsAsync(ct);
+        return FromStatus(result, _pharmacy);
+    }
+
+    // --- Partiyalar (2.5) ---
+
+    /// <summary>Dori partiyalari: qoldig'i borlari FEFO tartibida (birinchi beriladigani tepada).</summary>
+    [HttpGet("{id:int}")]
+    public async Task<ActionResult<List<MedicineBatchDto>>> Batches(int id, CancellationToken ct)
+    {
+        var result = await _pharmacy.ListBatchesAsync(id, ct);
+        return FromStatus(result, _pharmacy);
+    }
+
+    /// <summary>Muddati o'tgan, lekin javonda turgan partiyalar - hisobdan chiqarish ro'yxati.</summary>
+    [HttpGet]
+    public async Task<ActionResult<List<MedicineBatchDto>>> Expired(CancellationToken ct)
+    {
+        var result = await _pharmacy.ListExpiredBatchesAsync(ct);
+        return FromStatus(result, _pharmacy);
+    }
+
+    /// <summary>Muddati o'tgan partiyani hisobdan chiqarish (qoldiq 0 ga tushadi).</summary>
+    [HttpPost("{batchId:long}")]
+    [Authorize(Policy = PermissionCode.MedicineManage)]
+    public async Task<ActionResult<MedicineBatchDto>> WriteOff(long batchId, CancellationToken ct)
+    {
+        var result = await _pharmacy.WriteOffAsync(batchId, ct);
         return FromStatus(result, _pharmacy);
     }
 }

@@ -3,7 +3,7 @@ using MedFlow.Domain.Entities;
 
 namespace MedFlow.Application.MedFlowServis.BookingServices;
 
-public class BookingDto : BaseListDto<long>, ILinkToEntity<Booking>, IHaveStatusId, IHaveBookingMedicines, IHaveBookingPayments
+public class BookingDto : BaseListDto<long>, ILinkToEntity<Booking>, IHaveStatusId, IHaveBookingMedicines, IHaveBookingPayments, MedFlow.Application.MedFlowServis.FeedbackServices.IHaveBookingFeedback
 {
     // Id - BaseListDto'da.
     public string FullName { get; set; } = null!;
@@ -13,11 +13,17 @@ public class BookingDto : BaseListDto<long>, ILinkToEntity<Booking>, IHaveStatus
     public string? Address { get; set; }
     public string? Landmark { get; set; }
     public int NurseId { get; set; }
+    /// <summary>Kursga aylantirilgan bo'lsa - kurs ID'si.</summary>
+    public long? ConvertedCourseId { get; set; }
     public string NurseName { get; set; } = null!;
     public string BookingDate { get; set; } = null!;
     public string BookingTime { get; set; } = null!;
     /// <summary>Retsept biriktirilganmi. Faylning o'zi: GET /Bookings/Prescription/{id} (egalik tekshiruvi bilan).</summary>
     public bool HasPrescription { get; set; }
+
+    /// <summary>Bemor kartasidagi allergiya (bron telefoni + ismi bo'yicha topiladi). Yo'q bo'lsa null.</summary>
+    [IgnoreMap]
+    public string? PatientAllergies { get; set; }
     public int StatusId { get; set; }
 
     /// <summary>Holat nomi ADM.ENUM_STATUS spravochnigidan (NAME_UZ): "Yangi", "Jarayonda", ...</summary>
@@ -45,4 +51,11 @@ public class BookingDto : BaseListDto<long>, ILinkToEntity<Booking>, IHaveStatus
 
     /// <summary>Qolgan qarz: jami - to'langan (0 dan kam emas).</summary>
     public decimal Debt => Math.Max(0m, GrandTotal - PaidTotal);
+
+    /// <summary>Bemor bahosi (1..5), baholanmagan bo'lsa null.</summary>
+    [IgnoreMap]
+    public int? FeedbackScore { get; set; }
+
+    [IgnoreMap]
+    public string? FeedbackComment { get; set; }
 }

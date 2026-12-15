@@ -2,6 +2,7 @@ using MedFlow.Application.Common;
 using MedFlow.Application.Common.Permissions;
 using MedFlow.Application.MedFlowServis.BookingServices;
 using MedFlow.Application.MedFlowServis.BookingServices.Concrete;
+using MedFlow.Application.MedFlowServis.CourseServices;
 using MedFlow.Auth;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -191,7 +192,7 @@ public class BookingsController : ApiControllerBase
             return Forbid();
         }
 
-        var result = await _bookings.AddMedicineAsync(id, request.MedicineId, request.Quantity, ct);
+        var result = await _bookings.AddMedicineAsync(id, request.MedicineId, request.Quantity, request.AllergyAcknowledged, ct);
         return FromStatus(result, _bookings);
     }
 
@@ -242,6 +243,47 @@ public class BookingsController : ApiControllerBase
     }
 
     /// <summary>Qarzdorlar ro'yxati: yakunlangan, lekin to'liq to'lanmagan bronlar.</summary>
+    /// <summary>Bemor o'z "Yangi" bronini boshqa vaqtga ko'chiradi (kamida 45 daqiqa oldin).</summary>
+    [HttpPost("{id:long}")]
+    [Authorize]
+    public async Task<ActionResult<GetListBronDto>> PatientReschedule(long id, [FromBody] PatientRescheduleRequest request, CancellationToken ct)
+    {
+        var result = await _bookings.PatientRescheduleAsync(id, request, User.GetUserId(), ct);
+        return FromStatus(result, _bookings);
+    }
+
+    /// <summary>
+    /// Bronni davolash kursiga aylantiradi (bemor topiladi/yaratiladi, retsept ko'chiriladi, kurs ochiladi).
+    /// Faqat shu bronning hamshirasi yoki Admin.
+    /// </summary>
+    [HttpPost("{id:long}")]
+    [Authorize(Policy = PermissionCode.BookingUpdateStatus)]
+    public async Task<ActionResult<CourseDto>> ConvertToCourse(long id, [FromBody] ConvertBookingToCourseRequest request, CancellationToken ct)
+    {
+        var existing = await _bookings.GetByIdAsync(id, ct);
+        if (!_bookings.IsValid)
+        {
+            return FromStatus<CourseDto>(null, _bookings);
+        }
+
+        if (!CanAccessBooking(existing!))
+        {
+            return Forbid();
+        }
+
+        var result = await _bookings.ConvertToCourseAsync(id, request, ct);
+        return FromStatus(result, _bookings);
+    }
+
+    /// <summary>Bemor o'z "Yangi" bronini bekor qiladi (kamida 45 daqiqa oldin).</summary>
+    [HttpPost("{id:long}")]
+    [Authorize]
+    public async Task<ActionResult<GetListBronDto>> PatientCancel(long id, CancellationToken ct)
+    {
+        var result = await _bookings.PatientCancelAsync(id, User.GetUserId(), ct);
+        return FromStatus(result, _bookings);
+    }
+
     [HttpGet]
     [Authorize(Policy = PermissionCode.PaymentCreate)]
     public async Task<ActionResult<BookingDebtorsDto>> Debtors(CancellationToken ct)

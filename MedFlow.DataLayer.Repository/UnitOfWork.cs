@@ -29,6 +29,9 @@ public class UnitOfWork : IUnitOfWork
     private INurseWorkScheduleRepository? _nurseWorkSchedules;
     private INurseLeaveRepository? _nurseLeaves;
     private IBookingPaymentRepository? _bookingPayments;
+    private IMedicineBatchRepository? _medicineBatches;
+    private IAuditLogRepository? _auditLogs;
+    private INurseFeedbackRepository? _nurseFeedbacks;
 
     public UnitOfWork(MedFlowDbContext context)
     {
@@ -55,6 +58,9 @@ public class UnitOfWork : IUnitOfWork
     public INurseWorkScheduleRepository NurseWorkSchedules => _nurseWorkSchedules ??= new Repositories.NurseWorkSchedule.NurseWorkScheduleRepository(_context);
     public INurseLeaveRepository NurseLeaves => _nurseLeaves ??= new Repositories.NurseLeave.NurseLeaveRepository(_context);
     public IBookingPaymentRepository BookingPayments => _bookingPayments ??= new Repositories.BookingPayment.BookingPaymentRepository(_context);
+    public IMedicineBatchRepository MedicineBatches => _medicineBatches ??= new Repositories.MedicineBatch.MedicineBatchRepository(_context);
+    public IAuditLogRepository AuditLogs => _auditLogs ??= new Repositories.AuditLog.AuditLogRepository(_context);
+    public INurseFeedbackRepository NurseFeedbacks => _nurseFeedbacks ??= new Repositories.NurseFeedback.NurseFeedbackRepository(_context);
 
     public async Task<T> ExecuteInTransactionAsync<T>(Func<Task<T>> action, CancellationToken ct = default)
     {

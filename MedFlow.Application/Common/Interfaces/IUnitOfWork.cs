@@ -24,6 +24,9 @@ public interface IUnitOfWork
     INurseWorkScheduleRepository NurseWorkSchedules { get; }
     INurseLeaveRepository NurseLeaves { get; }
     IBookingPaymentRepository BookingPayments { get; }
+    IMedicineBatchRepository MedicineBatches { get; }
+    IAuditLogRepository AuditLogs { get; }
+    INurseFeedbackRepository NurseFeedbacks { get; }
 
     /// <summary>
     /// Amalni bitta DB tranzaksiyasi ichida bajaradi: xatolik bo'lsa rollback qilinadi.

@@ -240,7 +240,6 @@ public class NurseService : StatusGenericHandler, INurseService
         nurse.Phone = phoneNumber;
         nurse.Specialization = request.Specialization;
         nurse.IsActive = request.IsActive;
-        nurse.Rating = request.Rating;
         nurse.PricePerVisit = request.PricePerVisit;
 
         _uow.Nurses.Update(nurse);
