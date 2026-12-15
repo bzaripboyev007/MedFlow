@@ -13,6 +13,8 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "MedFlow.Infrastructure", "M
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "MedFlow.DataLayer.Repository", "MedFlow.DataLayer.Repository\MedFlow.DataLayer.Repository.csproj", "{562F8D17-C7AC-4829-A221-A4C1CE3845EB}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "MedFlow.Tests", "MedFlow.Tests\MedFlow.Tests.csproj", "{C022B3D4-B3E5-47F7-B989-E7426420CD68}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -83,6 +85,18 @@ Global
 		{562F8D17-C7AC-4829-A221-A4C1CE3845EB}.Release|x64.Build.0 = Release|Any CPU
 		{562F8D17-C7AC-4829-A221-A4C1CE3845EB}.Release|x86.ActiveCfg = Release|Any CPU
 		{562F8D17-C7AC-4829-A221-A4C1CE3845EB}.Release|x86.Build.0 = Release|Any CPU
+		{C022B3D4-B3E5-47F7-B989-E7426420CD68}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{C022B3D4-B3E5-47F7-B989-E7426420CD68}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{C022B3D4-B3E5-47F7-B989-E7426420CD68}.Debug|x64.ActiveCfg = Debug|Any CPU
+		{C022B3D4-B3E5-47F7-B989-E7426420CD68}.Debug|x64.Build.0 = Debug|Any CPU
+		{C022B3D4-B3E5-47F7-B989-E7426420CD68}.Debug|x86.ActiveCfg = Debug|Any CPU
+		{C022B3D4-B3E5-47F7-B989-E7426420CD68}.Debug|x86.Build.0 = Debug|Any CPU
+		{C022B3D4-B3E5-47F7-B989-E7426420CD68}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{C022B3D4-B3E5-47F7-B989-E7426420CD68}.Release|Any CPU.Build.0 = Release|Any CPU
+		{C022B3D4-B3E5-47F7-B989-E7426420CD68}.Release|x64.ActiveCfg = Release|Any CPU
+		{C022B3D4-B3E5-47F7-B989-E7426420CD68}.Release|x64.Build.0 = Release|Any CPU
+		{C022B3D4-B3E5-47F7-B989-E7426420CD68}.Release|x86.ActiveCfg = Release|Any CPU
+		{C022B3D4-B3E5-47F7-B989-E7426420CD68}.Release|x86.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE

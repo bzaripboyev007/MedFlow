@@ -17,10 +17,17 @@ using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi.Models;
 using Minio;
+using Serilog;
 
 TypeDescriptor.AddAttributes(typeof(DateOnly), new TypeConverterAttribute(typeof(DateOnlyTypeConverter)));
 
 var builder = WebApplication.CreateBuilder(args);
+
+// Loglar: konsol + logs/ papkasida kunlik fayl (sozlamalar appsettings.json -> "Serilog" bo'limida).
+builder.Host.UseSerilog((context, services, logger) => logger
+    .ReadFrom.Configuration(context.Configuration)
+    .ReadFrom.Services(services)
+    .Enrich.FromLogContext());
 
 // Add services to the container.
 builder.Services.AddControllers()
@@ -141,6 +148,8 @@ builder.Services.AddAuthorization(options =>
 var app = builder.Build();
 
 app.UseForwardedHeaders();
+// Har so'rov bitta qatorda (yo'l, status, davomiyligi)
+app.UseSerilogRequestLogging();
 
 // Configure the HTTP request pipeline.
 if (app.Environment.IsDevelopment())

@@ -1,0 +1,66 @@
+# MedFlow dev muhiti: PostgreSQL + MinIO bitta buyruq bilan.
+#   1) .env.example ni .env ga nusxalang va parollarni o'zgartiring
+#   2) docker compose up -d
+#   3) docker compose down        (ma'lumotlar saqlanadi; butunlay o'chirish: docker compose down -v)
+services:
+  postgres:
+    image: postgres:17
+    container_name: medflow-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-medflow}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?.env faylida POSTGRES_PASSWORD kerak}
+      POSTGRES_DB: ${POSTGRES_DB:-medflow_dev}
+      TZ: Asia/Tashkent
+    ports:
+      # 5433: kompyuterga o'rnatilgan PostgreSQL (5432) bilan to'qnashmasligi uchun
+      - "127.0.0.1:${POSTGRES_PORT:-5433}:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      # Bo'sh volume birinchi marta yaratilganda ishlaydi: test bazasi (medflow_test)
+      - ./tools/docker/init-test-db.sh:/docker-entrypoint-initdb.d/10-test-db.sh:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-medflow} -d ${POSTGRES_DB:-medflow_dev}"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  minio:
+    image: minio/minio:latest
+    container_name: medflow-minio
+    restart: unless-stopped
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-medflow}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:?.env faylida MINIO_ROOT_PASSWORD kerak (kamida 8 belgi)}
+    ports:
+      - "127.0.0.1:9000:9000"   # S3 API (appsettings: Minio:Endpoint = localhost:9000)
+      - "127.0.0.1:9001:9001"   # veb-konsol: http://localhost:9001
+    volumes:
+      - miniodata:/data
+    healthcheck:
+      test: ["CMD", "mc", "ready", "local"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # Bir marta ishlab, retseptlar uchun yopiq (private) bucket yaratadi va tugaydi
+  minio-init:
+    image: minio/mc:latest
+    container_name: medflow-minio-init
+    depends_on:
+      minio:
+        condition: service_healthy
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-medflow}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD}
+      BUCKET: ${MINIO_BUCKET:-medflow-prescriptions}
+    entrypoint: >
+      /bin/sh -c "
+      mc alias set local http://minio:9000 $$MINIO_ROOT_USER $$MINIO_ROOT_PASSWORD &&
+      mc mb --ignore-existing local/$$BUCKET &&
+      mc anonymous set none local/$$BUCKET"
+
+volumes:
+  pgdata:
+  miniodata:

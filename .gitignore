@@ -19,3 +19,9 @@ tools/minio-data/
 
 # Dev: mahalliy diskdagi yuklangan retseptlar (FileStorage:Provider=Local)
 MedFlow/uploads/
+
+# Serilog fayl loglari
+logs/
+
+# Docker muhit parollari
+.env
