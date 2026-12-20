@@ -8,6 +8,8 @@ public class PaymentConfiguration : IEntityTypeConfiguration<Payment>
 {
     public void Configure(EntityTypeBuilder<Payment> builder)
     {
+        builder.HasIndex(p => p.PaidAt);
+
         builder.HasOne(p => p.Patient)
             .WithMany()
             .HasForeignKey(p => p.PatientId)

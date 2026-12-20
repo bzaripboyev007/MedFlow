@@ -35,5 +35,9 @@ public class BookingConfiguration : IEntityTypeConfiguration<Booking>
 
         builder.HasIndex(b => b.CreatedAt);
         builder.HasIndex(b => new { b.NurseId, b.BookingDate });
+        // "Mening bronlarim", allergiya qidiruvi, bitta raqamdagi ochiq bronlar soni
+        builder.HasIndex(b => b.Phone);
+        // Dashboard, tushum va hisobotlar: kun + holat bo'yicha
+        builder.HasIndex(b => new { b.BookingDate, b.StatusId });
     }
 }

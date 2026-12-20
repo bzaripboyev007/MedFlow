@@ -1,3 +1,4 @@
+using MedFlow.Application.Common;
 using MedFlow.Application.Common.Interfaces;
 using MedFlow.Application.Common.Mapping;
 using MedFlow.Domain.Entities;
@@ -40,6 +41,12 @@ public class WalletService : StatusGenericHandler, IWalletService
             return null;
         }
 
+        if (!Enum.IsDefined(request.Source))
+        {
+            AddError("Manba noto'g'ri.");
+            return null;
+        }
+
         // Dorixonadan - FEFO bo'yicha partiyalardan; har partiya shkafda alohida yozuv (qaytarilsa o'z partiyasiga)
         var parts = new List<(long? BatchId, int Qty)>();
         if (request.Source == WalletSource.Pharmacy)
@@ -67,6 +74,7 @@ public class WalletService : StatusGenericHandler, IWalletService
             PurchasedQty = p.Qty,
             RemainingQty = p.Qty,
             Source = request.Source,
+            UnitPrice = request.Source == WalletSource.Pharmacy ? medicine.Price : null,
             PurchasedAt = now
         }).ToList();
 

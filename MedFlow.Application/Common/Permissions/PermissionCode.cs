@@ -15,8 +15,11 @@ public static class PermissionCode
     public const string SessionIssueMedicine = "Session.IssueMedicine";
     /// <summary>Dorilar ro'yxati va qoldig'ini ko'rish (hamshira ham).</summary>
     public const string MedicineView = "Medicine.View";
-    /// <summary>Dori qo'shish, narxni o'zgartirish, omborga kirim - faqat dorixonachi/admin.</summary>
+    /// <summary>Muddati o'tgan partiyani hisobdan chiqarish - dorixonachi/admin.</summary>
     public const string MedicineManage = "Medicine.Manage";
+
+    /// <summary>Dori yaratish, narxini o'zgartirish va omborga kirim - dorixonachi/admin (hamshirada yo'q).</summary>
+    public const string MedicineEdit = "Medicine.Edit";
     public const string WalletPurchase = "Wallet.Purchase";
     public const string ServiceTypeCreate = "ServiceType.Create";
     public const string PaymentCreate = "Payment.Create";
@@ -36,6 +39,7 @@ public static class PermissionCode
         SessionIssueMedicine,
         MedicineView,
         MedicineManage,
+        MedicineEdit,
         WalletPurchase,
         ServiceTypeCreate,
         PaymentCreate

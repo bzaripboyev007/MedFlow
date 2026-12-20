@@ -24,6 +24,14 @@ public class PatientsController : ApiControllerBase
     [Authorize(Roles = RoleGroups.Staff)]
     public async Task<ActionResult<PatientDto>> CreateAsync([FromBody] CreatePatientRequest request, CancellationToken ct)
     {
+        // Hamshira farzand kartasini faqat o'ziga biriktirilgan bemorga ochadi: aks holda istalgan begona
+        // bemorni "ota-ona" qilib qo'yib, unga yangi kartaning ma'lumotini ko'rsatib qo'yish mumkin edi.
+        if (request.ParentId is { } parentId && !User.IsInRole("Admin")
+            && !await _patients.CanAccessPatientAsync(User, parentId, ct))
+        {
+            return Forbid();
+        }
+
         var result = await _patients.CreateAsync(request, ct);
         if (!_patients.IsValid)
         {
@@ -36,7 +44,7 @@ public class PatientsController : ApiControllerBase
     [HttpGet("{id:long}")]
     public async Task<ActionResult<PatientDto>> GetById(long id, CancellationToken ct)
     {
-        if (User.IsPatient() && !await _patients.IsSelfOrChildAsync(User.GetLinkedPatientId()!.Value, id, ct))
+        if (!await _patients.CanAccessPatientAsync(User, id, ct))
         {
             return Forbid();
         }
@@ -55,23 +63,29 @@ public class PatientsController : ApiControllerBase
             return Forbid();
         }
 
+        // Hamshira barcha bemorlar ro'yxatini emas, faqat o'ziga biriktirilgan bemorning farzandlarini ko'radi.
+        if (User.IsNurse() && (parentId is not { } nurseParentId || !await _patients.CanAccessPatientAsync(User, nurseParentId, ct)))
+        {
+            return Forbid();
+        }
+
         var effectiveParentId = User.IsPatient() ? User.GetLinkedPatientId() : parentId;
         var result = await _patients.ListAsync(effectiveParentId, ct);
         return FromStatus(result, _patients);
     }
 
-    /// <summary>Barcha bemorlar (F.I.O. bo'yicha alifbo tartibida). Faqat xodimlar uchun.</summary>
+    /// <summary>Barcha bemorlar (F.I.O. bo'yicha alifbo tartibida). Faqat Admin (hamshira faqat o'z bemorlarini ko'radi).</summary>
     [HttpGet]
-    [Authorize(Roles = RoleGroups.Staff)]
+    [Authorize(Roles = RoleGroups.Admin)]
     public async Task<ActionResult<List<PatientDto>>> GetList(CancellationToken ct)
     {
         var result = await _patients.ListAsync(null, ct);
         return FromStatus(result, _patients);
     }
 
-    /// <summary>Bemorlar paneli: F.I.O. qidiruvi, toifa filtri, saralash va sahifalash. Faqat xodimlar uchun.</summary>
+    /// <summary>Bemorlar paneli: F.I.O. qidiruvi, toifa filtri, saralash va sahifalash. Faqat Admin.</summary>
     [HttpPost]
-    [Authorize(Roles = RoleGroups.Staff)]
+    [Authorize(Roles = RoleGroups.Admin)]
     public async Task<ActionResult<PagedResultDto<PatientDto>>> SortFilter([FromBody] PatientSortFilterRequest request, CancellationToken ct)
     {
         var result = await _patients.SortFilterAsync(request, ct);
@@ -97,6 +111,11 @@ public class PatientsController : ApiControllerBase
     [Authorize(Policy = PermissionCode.PatientEdit)]
     public async Task<ActionResult<PatientDto>> Update(long id, [FromBody] UpdatePatientRequest request, CancellationToken ct)
     {
+        if (!await _patients.CanAccessPatientAsync(User, id, ct))
+        {
+            return Forbid();
+        }
+
         var result = await _patients.UpdateAsync(id, request, ct);
         return FromStatus(result, _patients);
     }

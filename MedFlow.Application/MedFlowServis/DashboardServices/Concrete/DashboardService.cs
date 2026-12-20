@@ -84,36 +84,29 @@ public class DashboardService : StatusGenericHandler, IDashboardService
         var paidFrom = dayStart - ClinicClock.UtcOffset;
         var paidTo = dayEnd - ClinicClock.UtcOffset;
 
-        // Qarz: yakunlangan bron jami (xizmat + dorilar) - to'langan. Uchta oddiy so'rov + xotirada hisob
-        // (ichma-ich agregatlar SQL'ga ishonchsiz o'giriladi).
-        var finished = await _uow.Bookings.Query()
-            .Where(b => !b.IsDeleted && b.StatusId == StatusIdConst.FINISHED)
-            .Select(b => new { b.Id, b.TotalPrice })
-            .ToListAsync(ct);
-        var finishedIds = finished.Select(b => b.Id).ToList();
-        var medicineSums = await _uow.BookingMedicines.Query()
-            .Where(m => finishedIds.Contains(m.BookingId))
-            .GroupBy(m => m.BookingId)
-            .Select(g => new { BookingId = g.Key, Sum = g.Sum(m => m.TotalPrice) })
-            .ToDictionaryAsync(x => x.BookingId, x => x.Sum, ct);
+        // Qarz: yakunlangan bron jami (xizmat + dorilar) - to'langan. Har bron uchun bog'liq quyi so'rovlar
+        // bilan bazaning o'zida hisoblanadi: ilgari barcha yakunlangan bronlar xotiraga yuklanardi.
         var bookingPayments = _uow.BookingPayments.Query();
-        var paidSums = await bookingPayments
-            .Where(p => finishedIds.Contains(p.BookingId))
-            .GroupBy(p => p.BookingId)
-            .Select(g => new { BookingId = g.Key, Sum = g.Sum(p => p.Amount) })
-            .ToDictionaryAsync(x => x.BookingId, x => x.Sum, ct);
-        var debts = finished
-            .Select(b => b.TotalPrice + medicineSums.GetValueOrDefault(b.Id) - paidSums.GetValueOrDefault(b.Id))
-            .Where(debt => debt > 0)
-            .ToList();
+        var bookingMedicines = _uow.BookingMedicines.Query();
+        var debtQuery = _uow.Bookings.Query()
+            .Where(b => !b.IsDeleted && b.StatusId == StatusIdConst.FINISHED)
+            .Select(b => b.TotalPrice
+                         + (bookingMedicines.Where(m => m.BookingId == b.Id).Sum(m => (decimal?)m.TotalPrice) ?? 0m)
+                         - (bookingPayments.Where(p => p.BookingId == b.Id).Sum(p => (decimal?)p.Amount) ?? 0m))
+            .Where(debt => debt > 0);
+        var debtorsCount = await debtQuery.CountAsync(ct);
+        var totalDebt = debtorsCount == 0 ? 0m : await debtQuery.SumAsync(ct);
+        var visited = StatusIdConst.VisitedBookingStatuses;
+        var batches = _uow.MedicineBatches.Query();
+        var stockToday = ClinicClock.Today.ToDateTime(TimeOnly.MinValue);
 
         return new DashboardSummaryDto
         {
             TodayBookingPaymentsTotal = await bookingPayments
                 .Where(p => p.ReceivedAt >= paidFrom && p.ReceivedAt < paidTo)
                 .SumAsync(p => p.Amount, ct),
-            DebtorsCount = debts.Count,
-            TotalDebt = debts.Sum(),
+            DebtorsCount = debtorsCount,
+            TotalDebt = totalDebt,
             TodaySessionsCount = await daySessions.CountAsync(ct),
             TodaySessionsDoneCount = await daySessions.CountAsync(s => s.Status == SessionStatus.Done, ct),
             TodayMissedCount = await daySessions.CountAsync(s => s.Status == SessionStatus.Missed, ct),
@@ -125,16 +118,20 @@ public class DashboardService : StatusGenericHandler, IDashboardService
             PatientsCount = await _uow.Patients.Query().CountAsync(ct),
             ActiveNursesCount = await _uow.Nurses.Query().CountAsync(n => n.IsActive, ct),
             TotalNursesCount = await _uow.Nurses.Query().CountAsync(ct),
-            // MedicineDto.IsLowStock bilan bir xil qoida.
-            LowStockCount = await _uow.Medicines.Query().CountAsync(m => m.StockQty <= m.MinStockLevel, ct),
-            // Bookings/Revenue bilan bir xil: bekor qilingan bron tushum emas.
+            // Kam qoldiq - berish mumkin bo'lgan (muddati o'tmagan) qoldiq bo'yicha: muddati o'tgan dori
+            // javonda tursa ham bemorga berilmaydi, shuning uchun "bor" deb hisoblanmasligi kerak.
+            LowStockCount = await _uow.Medicines.Query().CountAsync(m =>
+                (batches.Where(b => b.MedicineId == m.Id && b.RemainingQty > 0 && b.ExpiryDate >= stockToday)
+                     .Sum(b => (int?)b.RemainingQty) ?? 0) <= m.MinStockLevel, ct),
+            // Bookings/Revenue bilan aynan bir xil qoida: faqat bemor haqiqatda kelgan bronlar
+            // (Kelgan / Jarayonda / Yakunlandi). Ilgari 'Yangi' (hali kelmagan) bronlar ham qo'shilardi.
             // Xizmat + yo'l haqi + qabul paytida berilgan dorilar. Ikki alohida oddiy SUM -
             // agregat ichida agregat (SUM(... + SUM(...))) SQL'ga xavfsiz o'girilmaydi.
             TodayRevenue = await dayBookings
-                               .Where(b => b.StatusId != StatusIdConst.CANCELED)
+                               .Where(b => visited.Contains(b.StatusId))
                                .SumAsync(b => b.TotalPrice, ct)
                            + await _uow.BookingMedicines.Query()
-                               .Where(m => m.Booking.BookingDate == dayText && m.Booking.StatusId != StatusIdConst.CANCELED)
+                               .Where(m => m.Booking.BookingDate == dayText && visited.Contains(m.Booking.StatusId))
                                .SumAsync(m => m.TotalPrice, ct)
         };
     }

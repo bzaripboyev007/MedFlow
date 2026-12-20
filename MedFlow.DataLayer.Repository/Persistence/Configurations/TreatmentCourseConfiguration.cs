@@ -9,6 +9,7 @@ public class TreatmentCourseConfiguration : IEntityTypeConfiguration<TreatmentCo
     public void Configure(EntityTypeBuilder<TreatmentCourse> builder)
     {
         builder.Property(c => c.PreferredTimesMinutes).HasColumnType("integer[]");
+        builder.HasIndex(c => c.Status);
 
         builder.HasOne(c => c.Patient)
             .WithMany(p => p.Courses)

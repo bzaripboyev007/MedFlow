@@ -36,4 +36,18 @@ public static class StatusIdConst
 
     /// <summary>Bemor haqiqatan kelgan (tashrif hisoblanadigan) holatlar.</summary>
     public static readonly int[] VisitedBookingStatuses = { ACCEPTED, EXECUTING, FINISHED };
+
+    /// <summary>
+    /// Hamshira uchun ruxsat etilgan bron holati o'tishlari (Yangi -> Kelgan -> Jarayonda -> Yakunlandi,
+    /// istalgan ochiq holatdan Bekor qilindi). Yakunlangan/bekor qilingan bron qayta ochilmaydi (faqat Admin).
+    /// EXECUTING -> ACCEPTED: eski versiyada yangi bronlar darhol EXECUTING bo'lib yozilgan edi.
+    /// </summary>
+    public static readonly IReadOnlyDictionary<int, int[]> BookingTransitions = new Dictionary<int, int[]>
+    {
+        [CREATED] = new[] { ACCEPTED, CANCELED },
+        [ACCEPTED] = new[] { EXECUTING, FINISHED, CANCELED },
+        [EXECUTING] = new[] { ACCEPTED, FINISHED, CANCELED },
+        [FINISHED] = Array.Empty<int>(),
+        [CANCELED] = Array.Empty<int>()
+    };
 }

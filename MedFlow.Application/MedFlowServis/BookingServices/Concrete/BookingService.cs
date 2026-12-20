@@ -50,7 +50,11 @@ public class BookingService : StatusGenericHandler, IBookingService
             return null;
         }
 
-        return await _fileStorage.SaveAsync(content, fileName, safeContentType, ct);
+        var key = await _fileStorage.SaveAsync(content, fileName, safeContentType, ct);
+        // Kalit "kutilmoqda" deb qayd etiladi: bronda faqat shu yo'l bilan berilgan va hali ishlatilmagan
+        // kalit qabul qilinadi; 24 soatda bronga biriktirilmasa fayl o'chiriladi.
+        await _uow.AddPendingUploadAsync(key, ct);
+        return key;
     }
 
     public async Task<StoredFile?> GetPrescriptionAsync(long bookingId, CancellationToken ct = default)
@@ -100,7 +104,8 @@ public class BookingService : StatusGenericHandler, IBookingService
     public async Task<BookingDto?> CreateAsync(CreateBookingRequest request, CancellationToken ct = default)
     {
         var fullName = request.FullName?.Trim() ?? string.Empty;
-        var phone = request.Phone?.Trim() ?? string.Empty;
+        // Telefon kanonik "+998..." ko'rinishida saqlanadi: "Mening bronlarim" shu raqam bo'yicha topiladi.
+        var phone = PhoneNumberNormalizer.Normalize(request.Phone);
         var patientType = request.PatientType?.Trim().ToLowerInvariant() ?? string.Empty;
         var serviceType = request.ServiceType?.Trim().ToLowerInvariant() ?? string.Empty;
         var address = string.IsNullOrWhiteSpace(request.Address) ? null : request.Address.Trim();
@@ -111,9 +116,15 @@ public class BookingService : StatusGenericHandler, IBookingService
             return null;
         }
 
-        if (phone.Length < 9)
+        if (fullName.Length > 200)
         {
-            AddError("Telefon raqamini to'g'ri kiriting.");
+            AddError("Ism juda uzun.");
+            return null;
+        }
+
+        if (!PhoneNumberNormalizer.IsValidUzbek(phone))
+        {
+            AddError(PhoneNumberNormalizer.InvalidMessage);
             return null;
         }
 
@@ -132,6 +143,12 @@ public class BookingService : StatusGenericHandler, IBookingService
         if (serviceType == BookingConstants.ServiceTypeHome && (address is null || address.Length < 5))
         {
             AddError("Uyga chaqirish uchun aniq manzilni kiriting.");
+            return null;
+        }
+
+        if (address is { Length: > 500 } || request.Landmark is { Length: > 300 })
+        {
+            AddError("Manzil yoki mo'ljal juda uzun.");
             return null;
         }
 
@@ -211,7 +228,8 @@ public class BookingService : StatusGenericHandler, IBookingService
         }
 
         var visitPrice = nurse.PricePerVisit > 0 ? nurse.PricePerVisit : _pricing.DefaultNurseVisitPrice;
-        var totalPrice = visitPrice + (serviceType == BookingConstants.ServiceTypeHome ? _pricing.HomeVisitFee : 0m);
+        var homeVisitFee = serviceType == BookingConstants.ServiceTypeHome ? _pricing.HomeVisitFee : 0m;
+        var totalPrice = visitPrice + homeVisitFee;
 
         var booking = new Booking
         {
@@ -230,13 +248,68 @@ public class BookingService : StatusGenericHandler, IBookingService
             PrescriptionFile = prescriptionKey,
             StatusId = StatusIdConst.CREATED,
             TotalPrice = totalPrice,
+            HomeVisitFee = homeVisitFee,
             CreatedAt = DateTimeOffset.UtcNow
         };
 
-        // Bron CREATED ("Yangi") holatida qoladi - hamshira o'zi "Kelgan" -> "Jarayonda" -> "Yakunlandi" qiladi.
-        // Shunda hamshira qaysi bronni hali ko'rmaganini biladi.
-        await _uow.Bookings.AddAsync(booking, ct);
-        await _uow.SaveChangesAsync(ct);
+        // Bron 'Yangi' (CREATED) holatida qoladi: ilgari darhol 'Jarayonda' (EXECUTING) ga o'tkazilardi va
+        // hali kelmagan bemor tushum hisobotida ham, "oxirgi tashrif" sanasida ham hisoblanib ketardi.
+        // Bandlik tekshiruvi va yozish bitta qulf ostida: ikki kishi bir vaqtni parallel band qila olmaydi.
+        // Bron telefon tasdig'isiz qabul qilinadi, shuning uchun bitta raqamga bir vaqtda ochiq bronlar soni
+        // cheklanadi: hamshira jadvalini bitta raqam bilan to'ldirib tashlab bo'lmasin.
+        var phoneForms = PhoneNumberNormalizer.StorageForms(phone).Append(phone).Distinct().ToArray();
+        var today = ClinicClock.Today.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+        var tooMany = false;
+        var uploadMissing = false;
+
+        var created = await _uow.ExecuteInTransactionAsync(async () =>
+        {
+            await _uow.AcquireScheduleLockAsync(ct);
+
+            var openCount = await _uow.Bookings.Query()
+                .CountAsync(b => !b.IsDeleted && phoneForms.Contains(b.Phone)
+                                 && (b.StatusId == StatusIdConst.CREATED || b.StatusId == StatusIdConst.ACCEPTED)
+                                 && string.Compare(b.BookingDate, today) >= 0, ct);
+            if (openCount >= BookingConstants.MaxOpenBookingsPerPhone)
+            {
+                tooMany = true;
+                return false;
+            }
+
+            // Mavjud seanslar (kurslar) va boshqa bronlar hisobga olinadi (X-8).
+            if (!await _availability.IsAvailableForAllAsync(nurse.Id, new[] { slot }, ct,
+                    newIsHome: serviceType == BookingConstants.ServiceTypeHome))
+            {
+                return false;
+            }
+
+            // Faqat bron formasi orqali yuklangan va hali hech bir bronga biriktirilmagan kalit: boshqa
+            // bronning (yoki bemor kartasining) retsept kalitini o'z broniga yozib olib bo'lmaydi.
+            // Tranzaksiya ichida: bron yozilmasa, kalit ham "sarflanmaydi" (qayta urinsa bo'ladi).
+            if (prescriptionKey is not null && !await _uow.ConsumePendingUploadAsync(prescriptionKey, ct))
+            {
+                uploadMissing = true;
+                return false;
+            }
+
+            await _uow.Bookings.AddAsync(booking, ct);
+            await _uow.SaveChangesAsync(ct);
+            return true;
+        }, ct);
+
+        if (!created && uploadMissing)
+        {
+            AddError("Retsept fayli topilmadi yoki eskirgan. Faylni qaytadan yuklang.");
+            return null;
+        }
+
+        if (!created)
+        {
+            AddError(tooMany
+                ? $"Bu raqamda {BookingConstants.MaxOpenBookingsPerPhone} ta ochiq bron bor. Yangi bron uchun avvalgilaridan birini bekor qiling yoki klinikaga qo'ng'iroq qiling."
+                : "Tanlangan hamshira bu vaqtda band. Boshqa vaqtni tanlang.");
+            return null;
+        }
 
         booking.Nurse = nurse;
         booking.Status = (await _uow.EnumStatuses.GetByIdAsync(booking.StatusId, ct))!;
@@ -321,8 +394,9 @@ public class BookingService : StatusGenericHandler, IBookingService
 
         var bookings = await _uow.Bookings.Query()
             // Admin o'chirgan bronlar ham hisobotga kiradi (IsDeleted filtrlanmaydi)
+            // Faqat bemor haqiqatda kelgan bronlar tushum: 'Yangi' (hali kelmagan) va bekor qilinganlar hisobga kirmaydi.
             .Where(b => b.BookingDate == dayText
-                        && b.StatusId != StatusIdConst.CANCELED)
+                        && StatusIdConst.VisitedBookingStatuses.Contains(b.StatusId))
             .OrderBy(b => b.BookingTime)
             .ThenBy(b => b.Id)
             .Select(b => new BookingRevenueItemDto
@@ -330,14 +404,15 @@ public class BookingService : StatusGenericHandler, IBookingService
                 BookingId = b.Id,
                 FullName = b.FullName,
                 ServiceType = b.ServiceType,
-                TotalPrice = b.TotalPrice
+                TotalPrice = b.TotalPrice,
+                HomeVisitFee = b.HomeVisitFee
             })
             .ToListAsync(ct);
 
-        // Bron faqat jami narxni saqlaydi: yo'l haqi xizmat turidan, xizmat haqi ayirmadan topiladi.
+        // Yo'l haqi bron yaratilgan paytda saqlangan; eski bronlarda (null) - joriy sozlamadan taxmin qilinadi.
         var homeVisitTotal = bookings
             .Where(b => b.ServiceType == BookingConstants.ServiceTypeHome)
-            .Sum(b => Math.Min(_pricing.HomeVisitFee, b.TotalPrice));
+            .Sum(b => b.HomeVisitFee ?? Math.Min(_pricing.HomeVisitFee, b.TotalPrice));
         var serviceAndTravel = bookings.Sum(b => b.TotalPrice);
 
         // Qabul paytida berilgan dorilar ham shu kun tushumiga kiradi
@@ -402,7 +477,7 @@ public class BookingService : StatusGenericHandler, IBookingService
         return EntityProjection<Booking, BookingDto>.Map(booking);
     }
 
-    public async Task<BookingDto?> UpdateStatusAsync(long id, int? statusId, CancellationToken ct = default)
+    public async Task<BookingDto?> UpdateStatusAsync(long id, int? statusId, bool allowAnyTransition = false, CancellationToken ct = default)
     {
         if (statusId is not { } newStatus || !StatusIdConst.AllowedBookingStatuses.Contains(newStatus))
         {
@@ -423,6 +498,13 @@ public class BookingService : StatusGenericHandler, IBookingService
         }
 
         var oldStatus = booking.StatusId;
+        if (!allowAnyTransition && booking.StatusId != newStatus
+            && !(StatusIdConst.BookingTransitions.TryGetValue(booking.StatusId, out var next) && next.Contains(newStatus)))
+        {
+            AddError("Bron holatini bunday o'zgartirib bo'lmaydi (masalan, yakunlangan yoki bekor qilingan bron qayta ochilmaydi).");
+            return null;
+        }
+
         booking.StatusId = newStatus;
         booking.Status = (await _uow.EnumStatuses.GetByIdAsync(newStatus, ct))!;
         _uow.Bookings.Update(booking);
@@ -554,11 +636,41 @@ public class BookingService : StatusGenericHandler, IBookingService
             return null;
         }
 
-        // Ishlatilmagan dori o'zi olingan partiyaga qaytadi
-        await _stock.ReturnAsync(item.Medicine, item.BatchId, item.Quantity, ct);
-        _uow.BookingMedicines.Remove(item);
+        // Dori olib tashlansa bron jami summasi kamayadi. Agar mijoz allaqachon ko'proq to'lagan bo'lsa,
+        // ortiqcha to'lov paydo bo'ladi va uni qaytarish yo'li yo'q - shuning uchun avval to'lovni tuzatish kerak.
+        // To'lov qabul qilish bilan bir xil qulf: tekshiruv va o'chirish orasida yangi to'lov tushmaydi.
+        string? error = null;
+        await _uow.ExecuteInTransactionAsync(async () =>
+        {
+            await _uow.AcquireRecordLockAsync(BookingMoneyLockScope, item.BookingId, ct);
 
-        await _uow.SaveChangesAsync(ct);
+            var paid = await _uow.BookingPayments.Query()
+                .Where(p => p.BookingId == item.BookingId)
+                .SumAsync(p => p.Amount, ct);
+            var medicines = await _uow.BookingMedicines.Query()
+                .Where(m => m.BookingId == item.BookingId)
+                .SumAsync(m => m.TotalPrice, ct);
+            var newGrandTotal = item.Booking.TotalPrice + medicines - item.TotalPrice;
+            if (paid > newGrandTotal)
+            {
+                error = $"Bu bron uchun {Money(paid)} to'langan. Dorini olib tashlasangiz jami {Money(newGrandTotal)} bo'lib, " +
+                        "mijoz ortiqcha to'lagan bo'lib qoladi. Avval ortiqcha to'lovni o'chiring (Admin).";
+                return false;
+            }
+
+            // Ishlatilmagan dori o'zi olingan partiyaga qaytadi
+            await _stock.ReturnAsync(item.Medicine, item.BatchId, item.Quantity, ct);
+            _uow.BookingMedicines.Remove(item);
+            await _uow.SaveChangesAsync(ct);
+            return true;
+        }, ct);
+
+        if (error is not null)
+        {
+            AddError(error);
+            return null;
+        }
+
         return await LoadMedicinesAsync(item.BookingId, ct);
     }
 
@@ -569,6 +681,9 @@ public class BookingService : StatusGenericHandler, IBookingService
             .Select(m => (long?)m.BookingId)
             .FirstOrDefaultAsync(ct);
     }
+
+    /// <summary>Bron puli (to'lov qabul qilish / dori olib tashlash) uchun yozuv qulfi nomi.</summary>
+    private const string BookingMoneyLockScope = "booking-money";
 
     private static string Money(decimal value) =>
         value.ToString("#,0", CultureInfo.InvariantCulture).Replace(',', ' ') + " so'm";
@@ -625,10 +740,16 @@ public class BookingService : StatusGenericHandler, IBookingService
         await FillPaymentsAsync(list.OfType<IHaveBookingPayments>(), ct);
         await FillFeedbackAsync(list.OfType<MedFlow.Application.MedFlowServis.FeedbackServices.IHaveBookingFeedback>(), ct);
 
-        // Hamshira ko'radigan bron kartasida allergiya darhol ko'rinsin
-        foreach (var dto in list.OfType<BookingDto>())
+        // Hamshira ko'radigan bron kartasida allergiya darhol ko'rinsin. Hamma bronlar uchun bitta so'rov
+        // (ilgari har bron uchun alohida so'rov ketardi - 500 bronli ro'yxatda 500 ta so'rov).
+        var dtos = list.OfType<BookingDto>().ToList();
+        if (dtos.Count > 0)
         {
-            dto.PatientAllergies = await FindBookingAllergiesAsync(dto.Phone, dto.FullName, ct);
+            var allergies = await BookingAllergyLookup.FindManyAsync(_uow, dtos.Select(d => (d.Phone, d.FullName)), ct);
+            foreach (var dto in dtos)
+            {
+                dto.PatientAllergies = allergies.GetValueOrDefault(BookingAllergyLookup.Key(dto.Phone, dto.FullName));
+            }
         }
     }
 
@@ -703,42 +824,58 @@ public class BookingService : StatusGenericHandler, IBookingService
             return null;
         }
 
-        var booking = await LoadBronAsync(bookingId, ct);
-        if (booking is null)
+        // Qoldiqni o'qish, tekshirish va yozish bitta qulf ostida: ikki kassir (yoki ikki marta bosish)
+        // bir vaqtda to'lov kiritsa, ikkinchisi birinchisi tugashini kutadi va yangi qoldiqni ko'radi.
+        // Aks holda ikkalasi ham eski qoldiq bilan tekshiruvdan o'tib, ortiqcha pul yozilardi.
+        string? error = null;
+        await _uow.ExecuteInTransactionAsync(async () =>
         {
-            AddError($"{nameof(Booking)} (Id={bookingId}) topilmadi.");
-            return null;
-        }
+            await _uow.AcquireRecordLockAsync(BookingMoneyLockScope, bookingId, ct);
 
-        if (booking.StatusId == StatusIdConst.CANCELED)
-        {
-            AddError("Bekor qilingan bron uchun to'lov qabul qilinmaydi.");
-            return null;
-        }
+            var booking = await LoadBronAsync(bookingId, ct);
+            if (booking is null)
+            {
+                error = $"{nameof(Booking)} (Id={bookingId}) topilmadi.";
+                return false;
+            }
 
-        var remaining = booking.GrandTotal - booking.PaidTotal;
-        if (remaining <= 0)
-        {
-            AddError("Bu bron to'liq to'langan.");
-            return null;
-        }
+            if (booking.StatusId == StatusIdConst.CANCELED)
+            {
+                error = "Bekor qilingan bron uchun to'lov qabul qilinmaydi.";
+                return false;
+            }
 
-        if (request.Amount > remaining)
-        {
-            AddError($"Summa qarzdan ko'p. Qolgan to'lov: {Money(remaining)}.");
-            return null;
-        }
+            var remaining = booking.GrandTotal - booking.PaidTotal;
+            if (remaining <= 0)
+            {
+                error = "Bu bron to'liq to'langan.";
+                return false;
+            }
 
-        await _uow.BookingPayments.AddAsync(new BookingPayment
-        {
-            BookingId = bookingId,
-            Amount = request.Amount,
-            Method = request.Method,
-            Note = string.IsNullOrWhiteSpace(request.Note) ? null : request.Note.Trim(),
-            ReceivedByUserId = receivedByUserId,
-            ReceivedAt = DateTimeOffset.UtcNow
+            if (request.Amount > remaining)
+            {
+                error = $"Summa qarzdan ko'p. Qolgan to'lov: {Money(remaining)}.";
+                return false;
+            }
+
+            await _uow.BookingPayments.AddAsync(new BookingPayment
+            {
+                BookingId = bookingId,
+                Amount = request.Amount,
+                Method = request.Method,
+                Note = string.IsNullOrWhiteSpace(request.Note) ? null : request.Note.Trim(),
+                ReceivedByUserId = receivedByUserId,
+                ReceivedAt = DateTimeOffset.UtcNow
+            }, ct);
+            await _uow.SaveChangesAsync(ct);
+            return true;
         }, ct);
-        await _uow.SaveChangesAsync(ct);
+
+        if (error is not null)
+        {
+            AddError(error);
+            return null;
+        }
 
         var updated = (await LoadBronAsync(bookingId, ct))!;
         var phone = await _uow.Bookings.Query().Where(b => b.Id == bookingId).Select(b => b.Phone).FirstAsync(ct);
@@ -908,7 +1045,7 @@ public class BookingService : StatusGenericHandler, IBookingService
             DesiredNurseGender = null,
             AssignmentMode = Domain.Enums.AssignmentMode.Manual,
             RequestedNurseId = booking.NurseId
-        }, ct);
+        }, ct: ct);
 
         if (!_courses.IsValid || course is null)
         {
@@ -924,7 +1061,7 @@ public class BookingService : StatusGenericHandler, IBookingService
         // Bron yakunlanadi (bemorga chek ketadi); dashboard bronni ham, kursni ham ikki marta sanamaydi.
         if (booking.StatusId != StatusIdConst.FINISHED)
         {
-            await UpdateStatusAsync(booking.Id, StatusIdConst.FINISHED, ct);
+            await UpdateStatusAsync(booking.Id, StatusIdConst.FINISHED, allowAnyTransition: true, ct: ct);
         }
 
         return course;

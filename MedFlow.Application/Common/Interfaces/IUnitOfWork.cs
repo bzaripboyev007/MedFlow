@@ -35,4 +35,34 @@ public interface IUnitOfWork
     Task<T> ExecuteInTransactionAsync<T>(Func<Task<T>> action, CancellationToken ct = default);
 
     Task<int> SaveChangesAsync(CancellationToken ct = default);
+
+    /// <summary>
+    /// Hamshiralar jadvali uchun tranzaksiya darajasidagi qulf (PostgreSQL advisory lock). Faqat
+    /// ExecuteInTransactionAsync ichida chaqiriladi: "bo'shmi?" tekshiruvi va yozish orasida boshqa so'rov
+    /// shu vaqtni band qilib qo'ya olmaydi (ikki marta bron qilinishining oldini oladi).
+    /// </summary>
+    Task AcquireScheduleLockAsync(CancellationToken ct = default);
+
+    /// <summary>
+    /// Bitta yozuv (masalan, bron to'lovi) uchun tranzaksiya qulfi: shu (scope, id) bilan parallel
+    /// ishlayotgan ikkinchi so'rov birinchisi tugaguncha kutadi. Faqat ExecuteInTransactionAsync ichida.
+    /// </summary>
+    Task AcquireRecordLockAsync(string scope, long id, CancellationToken ct = default);
+
+    /// <summary>
+    /// Kunlik ishni shu kun uchun "egallaydi": birinchi chaqiruv true, shu kun uchun keyingilari false
+    /// (ilova qayta ishga tushsa ham, ikkita nusxa bo'lsa ham). Atomik: INSERT ... ON CONFLICT DO NOTHING.
+    /// </summary>
+    Task<bool> TryClaimDailyJobAsync(string jobName, DateOnly day, CancellationToken ct = default);
+
+    /// <summary>Anonim yuklangan retsept kalitini "kutilmoqda" deb qayd etadi.</summary>
+    Task AddPendingUploadAsync(string storageKey, CancellationToken ct = default);
+
+    /// <summary>Kalitni bir marta "sarflaydi": kutilayotganlar ro'yxatida bo'lsa o'chirib true qaytaradi.</summary>
+    Task<bool> ConsumePendingUploadAsync(string storageKey, CancellationToken ct = default);
+
+    /// <summary>Berilgan vaqtdan oldin yuklangan, biriktirilmagan kalitlar.</summary>
+    Task<List<string>> ListStalePendingUploadsAsync(DateTimeOffset olderThan, int take, CancellationToken ct = default);
+
+    Task RemovePendingUploadAsync(string storageKey, CancellationToken ct = default);
 }

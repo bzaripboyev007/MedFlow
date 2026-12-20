@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Hosting;
 using MedFlow.Application.Common.Interfaces;
 using Microsoft.Extensions.Configuration;
 using Minio;
@@ -18,11 +19,22 @@ public class MinioFileStorageService : IFileStorageService
     private readonly string _bucketName;
     private readonly int _presignedUrlExpirySeconds;
 
-    public MinioFileStorageService(IConfiguration configuration)
+    public MinioFileStorageService(IConfiguration configuration, IHostEnvironment environment)
     {
         var endpoint = configuration["Minio:Endpoint"] ?? "localhost:9000";
-        var accessKey = configuration["Minio:AccessKey"] ?? "minioadmin";
-        var secretKey = configuration["Minio:SecretKey"] ?? "minioadmin";
+        // Standart "minioadmin" kalitlariga qaytilmaydi: kalit sozlanmagan bo'lsa ilova ishga tushmaydi.
+        var accessKey = configuration["Minio:AccessKey"];
+        var secretKey = configuration["Minio:SecretKey"];
+        if (string.IsNullOrWhiteSpace(accessKey) || string.IsNullOrWhiteSpace(secretKey))
+        {
+            throw new InvalidOperationException("Minio:AccessKey / Minio:SecretKey sozlanmagan.");
+        }
+
+        // Lokal dev'da docker'dagi standart kalit qulay, lekin production'da bemor retseptlari ochiq qolardi.
+        if (!environment.IsDevelopment() && (accessKey == "minioadmin" || secretKey == "minioadmin"))
+        {
+            throw new InvalidOperationException("Production'da MinIO standart (minioadmin) kaliti bilan ishlatilmaydi.");
+        }
         var useSsl = bool.Parse(configuration["Minio:UseSsl"] ?? "false");
         _bucketName = configuration["Minio:BucketName"] ?? "medflow-prescriptions";
 
@@ -60,6 +72,9 @@ public class MinioFileStorageService : IFileStorageService
             .WithObject(storageKey)
             .WithExpiry(_presignedUrlExpirySeconds));
     }
+
+    public Task DeleteAsync(string storageKey, CancellationToken ct = default)
+        => _client.RemoveObjectAsync(new RemoveObjectArgs().WithBucket(_bucketName).WithObject(storageKey), ct);
 
     public async Task<StoredFile?> OpenReadAsync(string storageKey, CancellationToken ct = default)
     {

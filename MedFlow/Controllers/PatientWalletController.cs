@@ -60,14 +60,17 @@ public class PatientWalletController : ApiControllerBase
     }
 
     /// <summary>
-    /// Egalik tekshiruvi (IDOR himoyasi): Admin - hammasi; hamshira - faqat o'ziga biriktirilgan bemor;
-    /// bemor - faqat o'zi yoki farzandi. Ilgari hamshira istalgan bemor shkafini ko'ra olardi.
+    /// Egalik tekshiruvi (IDOR himoyasi): Admin va dorixonachi - hammasi; hamshira - faqat o'ziga
+    /// biriktirilgan bemor; bemor - faqat o'zi yoki farzandi. Ilgari hamshira istalgan bemor shkafini ko'ra olardi.
     /// </summary>
     private async Task<bool> CanAccessWalletAsync(long patientId, CancellationToken ct)
     {
-        if (User.IsInRole("Admin")) return true;
-        if (User.IsNurse()) return User.GetLinkedNurseId() is int nurseId && await _patients.IsAssignedNurseAsync(nurseId, patientId, ct);
-        if (User.IsPatient()) return await _patients.IsSelfOrChildAsync(User.GetLinkedPatientId()!.Value, patientId, ct);
-        return false;
+        // Dorixonachi istalgan bemorga dori sotadi (kurs biriktirilishi shart emas) - bu uning asosiy ishi.
+        if (User.IsInRole(nameof(MedFlow.Domain.Enums.UserRole.Pharmacist)))
+        {
+            return true;
+        }
+
+        return await _patients.CanAccessPatientAsync(User, patientId, ct);
     }
 }

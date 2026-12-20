@@ -1,4 +1,5 @@
 using MedFlow.Application.Common;
+using MedFlow.Application.Common.Interfaces;
 using MedFlow.Application.MedFlowServis.ReminderServices.Concrete;
 
 namespace MedFlow.BackgroundServices;
@@ -22,6 +23,8 @@ public class ReminderBackgroundService : BackgroundService
     private readonly IServiceScopeFactory _scopeFactory;
     private readonly ILogger<ReminderBackgroundService> _logger;
 
+    // Xotiradagi belgi - bazaga har 5 daqiqada bormaslik uchun; haqiqiy "bir kunda bir marta" kafolati
+    // bazada (JOB_RUNS): qayta ishga tushganda yoki ikkinchi nusxada xabar takror ketmaydi.
     private DateOnly? _nurseAgendaSentOn;
     private DateOnly? _adminDigestSentOn;
 
@@ -69,17 +72,25 @@ public class ReminderBackgroundService : BackgroundService
         var today = ClinicClock.Today;
         var time = TimeOnly.FromDateTime(ClinicClock.Now.DateTime);
 
+        var uow = scope.ServiceProvider.GetRequiredService<IUnitOfWork>();
+
         if (_nurseAgendaSentOn != today && time >= NurseAgendaAt && time < DailyWindowEnd)
         {
-            var nurses = await reminders.SendNurseDailyAgendaAsync(ct);
             _nurseAgendaSentOn = today;
-            _logger.LogInformation("Bugungi jadval {Count} ta hamshiraga yuborildi.", nurses);
+            if (await uow.TryClaimDailyJobAsync("nurse-agenda", today, ct))
+            {
+                var nurses = await reminders.SendNurseDailyAgendaAsync(ct);
+                _logger.LogInformation("Bugungi jadval {Count} ta hamshiraga yuborildi.", nurses);
+            }
         }
 
         if (_adminDigestSentOn != today && time >= AdminDigestAt && time < DailyWindowEnd)
         {
-            await reminders.SendAdminStockDigestAsync(ct);
             _adminDigestSentOn = today;
+            if (await uow.TryClaimDailyJobAsync("admin-stock-digest", today, ct))
+            {
+                await reminders.SendAdminStockDigestAsync(ct);
+            }
         }
     }
 }

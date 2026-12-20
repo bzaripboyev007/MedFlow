@@ -8,6 +8,9 @@ public class MedicineIssueConfiguration : IEntityTypeConfiguration<MedicineIssue
 {
     public void Configure(EntityTypeBuilder<MedicineIssue> builder)
     {
+        // Hisobotlar (dori harakati, top dorilar): sana oralig'i bo'yicha
+        builder.HasIndex(i => i.IssuedAt);
+
         builder.HasOne(i => i.Medicine)
             .WithMany(m => m.Issues)
             .HasForeignKey(i => i.MedicineId)

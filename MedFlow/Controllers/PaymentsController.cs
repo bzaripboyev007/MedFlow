@@ -43,7 +43,7 @@ public class PaymentsController : ApiControllerBase
             return FromStatus(payment, _payments);
         }
 
-        if (User.IsPatient() && !await _patients.IsSelfOrChildAsync(User.GetLinkedPatientId()!.Value, payment!.PatientId, ct))
+        if (!await _patients.CanAccessPatientAsync(User, payment!.PatientId, ct))
         {
             return Forbid();
         }
@@ -54,7 +54,7 @@ public class PaymentsController : ApiControllerBase
     [HttpGet("{patientId:long}")]
     public async Task<ActionResult<List<PaymentDto>>> ListByPatient(long patientId, CancellationToken ct)
     {
-        if (User.IsPatient() && !await _patients.IsSelfOrChildAsync(User.GetLinkedPatientId()!.Value, patientId, ct))
+        if (!await _patients.CanAccessPatientAsync(User, patientId, ct))
         {
             return Forbid();
         }

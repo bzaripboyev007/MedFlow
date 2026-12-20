@@ -8,6 +8,7 @@ using MedFlow.Extensions;
 using MedFlow.Domain.Enums;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 
 namespace MedFlow.Controllers;
 
@@ -35,14 +36,24 @@ public class NursesController : ApiControllerBase
         return CreatedAtAction(nameof(GetById), new { id = result!.Id }, result);
     }
 
+    // Hamshiraning to'liq ma'lumoti (telefon, narx, reyting): Admin - hammasi, hamshira - faqat o'zi.
+    // Bemor va mehmon PublicList dan foydalanadi.
     [HttpGet("{id:int}")]
+    [Authorize(Roles = RoleGroups.Staff)]
     public async Task<ActionResult<NurseDto>> GetById(int id, CancellationToken ct)
     {
+        if (!User.IsInRole("Admin") && User.GetLinkedNurseId() != id)
+        {
+            return Forbid();
+        }
+
         var result = await _nurses.GetByIdAsync(id, ct);
         return FromStatus(result, _nurses);
     }
 
+    // Barcha hamshiralarning shaxsiy ma'lumoti - faqat Admin (hamshira boshqalarning telefonini ko'rmasin).
     [HttpGet]
+    [Authorize(Roles = RoleGroups.Admin)]
     public async Task<ActionResult<List<NurseDto>>> List([FromQuery] NurseType? type, [FromQuery] Gender? gender, CancellationToken ct)
     {
         var result = await _nurses.ListAsync(type, gender, ct);
@@ -52,6 +63,7 @@ public class NursesController : ApiControllerBase
     /// <summary>Bron sahifasi uchun faol hamshiralar (mehmon ham ko'ra oladi, telefon raqamisiz).</summary>
     [HttpGet]
     [AllowAnonymous]
+    [EnableRateLimiting(RateLimitPolicies.PublicRead)]
     public async Task<ActionResult<List<PublicNurseDto>>> PublicList([FromQuery] NurseType? type, [FromQuery] Gender? gender, CancellationToken ct)
     {
         var result = await _nurses.ListPublicAsync(type, gender, ct);
@@ -147,9 +159,17 @@ public class NursesController : ApiControllerBase
     /// <summary>Bron formasi uchun: hamshira shu kuni ishlaydimi va ish vaqti (mehmon ham ko'ra oladi).</summary>
     [HttpGet("{id:int}")]
     [AllowAnonymous]
+    [EnableRateLimiting(RateLimitPolicies.PublicRead)]
     public async Task<ActionResult<NurseDayInfo>> DayInfo(int id, [FromQuery] DateOnly date, CancellationToken ct)
     {
         var result = await _nurses.GetDayInfoAsync(id, date, ct);
+        // Ta'til sababi (masalan, "kasal") - hamshiraning shaxsiy ma'lumoti: faqat Admin ko'radi.
+        // Bemor va mehmon faqat "shu kuni ishlamaydi" degan belgini oladi.
+        if (result is not null && !User.IsInRole("Admin"))
+        {
+            result.LeaveReason = null;
+        }
+
         return FromStatus(result, _nurses);
     }
 }

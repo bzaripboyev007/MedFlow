@@ -36,6 +36,18 @@ public class LocalDiskFileStorageService : IFileStorageService
     public Task<string> GetDownloadUrlAsync(string storageKey, CancellationToken ct = default)
         => Task.FromResult($"{_publicBasePath.TrimEnd('/')}/{storageKey}");
 
+    public Task DeleteAsync(string storageKey, CancellationToken ct = default)
+    {
+        var safeKey = Path.GetFileName(storageKey ?? string.Empty);
+        var fullPath = Path.Combine(_rootPath, safeKey);
+        if (!string.IsNullOrEmpty(safeKey) && File.Exists(fullPath))
+        {
+            File.Delete(fullPath);
+        }
+
+        return Task.CompletedTask;
+    }
+
     public Task<StoredFile?> OpenReadAsync(string storageKey, CancellationToken ct = default)
     {
         // Faqat fayl nomi - "../" bilan papkadan chiqib ketishning oldi olinadi

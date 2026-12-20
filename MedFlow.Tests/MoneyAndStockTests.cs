@@ -169,7 +169,9 @@ public class MoneyAndStockTests
     {
         await using var scope = _db.NewScope();
         var sp = scope.ServiceProvider;
-        var setup = await Seed.CourseAsync(sp, sessions: 4);
+        // Kurs 3 kun oldin boshlangan: 2-seans (kecha-oldin) haqiqatan o'tib ketgan
+        var firstAt = new DateTimeOffset(ClinicClock.Today.AddDays(-3).ToDateTime(new TimeOnly(10, 0)), TimeSpan.Zero);
+        var setup = await Seed.CourseAsync(sp, sessions: 4, firstAt: firstAt);
         var before = setup.Sessions.Select(s => s.ScheduledAt).ToList();
 
         var svc = sp.GetRequiredService<ISessionService>();
@@ -187,6 +189,22 @@ public class MoneyAndStockTests
         Assert.True(after[3].ScheduledAt > before[3]);
         Assert.Equal(after[2].ScheduledAt - before[2], after[3].ScheduledAt - before[3]); // blok bir xil suriladi
         Assert.Contains(_db.Notifications.Messages, m => m.Contains("surildi"));
+    }
+
+    [Fact]
+    public async Task MarkMissed_FutureSession_IsRejected()
+    {
+        await using var scope = _db.NewScope();
+        var sp = scope.ServiceProvider;
+        var setup = await Seed.CourseAsync(sp); // seanslar 2 kundan keyin
+
+        var svc = sp.GetRequiredService<ISessionService>();
+        await svc.MarkMissedAsync(setup.Sessions[0].Id);
+
+        Assert.False(svc.IsValid);
+        var db = sp.GetRequiredService<MedFlowDbContext>();
+        db.ChangeTracker.Clear();
+        Assert.Equal(SessionStatus.Pending, (await db.Sessions.FirstAsync(s => s.Id == setup.Sessions[0].Id)).Status);
     }
 
     [Fact]

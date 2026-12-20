@@ -19,6 +19,14 @@ public partial class TreatmentCourse : IHaveIdProp<long>
     [Precision(19)]
     public long Id { get; set; }
 
+    /// <summary>
+    /// Optimistik concurrency: PostgreSQL'ning tizim ustuni xmin. Ikki parallel so'rov bir yozuvni
+    /// o'zgartirsa, ikkinchisi DbUpdateConcurrencyException oladi (409) - qoldiq manfiy bo'lmaydi,
+    /// seans ikki marta yakunlanmaydi.
+    /// </summary>
+    [Timestamp]
+    public uint Version { get; set; }
+
     [Column("PATIENT_ID")]
     [Precision(19)]
     public long PatientId { get; set; }
@@ -68,6 +76,23 @@ public partial class TreatmentCourse : IHaveIdProp<long>
 
     [Column("CREATED_AT")]
     public DateTimeOffset CreatedAt { get; set; }
+
+    /// <summary>
+    /// Kurs ochilgan paytdagi bir seans narxi (snapshot). Keyin xizmat narxi o'zgarsa ham kurs puli
+    /// kelishilgan narxda qoladi. Eski kurslarda null - u holda joriy narx olinadi.
+    /// </summary>
+    [Column("PRICE_PER_SESSION")]
+    [Precision(18, 2)]
+    public decimal? PricePerSession { get; set; }
+
+    /// <summary>Kurs ochilgan paytdagi uyga borish (yo'l) haqi. Klinikadagi kursda 0. Eski kurslarda null.</summary>
+    [Column("HOME_VISIT_FEE")]
+    [Precision(18, 2)]
+    public decimal? HomeVisitFee { get; set; }
+
+    /// <summary>Bemor seansni necha marta o'zi ko'chirgani (cheklov uchun).</summary>
+    [Column("POSTPONE_COUNT")]
+    public int PostponeCount { get; set; }
 
     [ForeignKey(nameof(PatientId))]
     public virtual Patient Patient { get; set; }

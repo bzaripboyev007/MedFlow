@@ -6,6 +6,9 @@ namespace MedFlow.Application.MedFlowServis.AuthServices;
 public class ResetPasswordRequest
 {
     public string PhoneNumber { get; set; } = null!;
-    [MinLength(AuthConstants.MinPasswordLength, ErrorMessage = "Parol kamida {1} belgidan iborat bo'lishi kerak.")]
+    [StrongPassword]
     public string NewPassword { get; set; } = null!;
+
+    /// <summary>/Auth/VerifyOtp qaytargan bir martalik tasdiq tokeni.</summary>
+    public string VerificationToken { get; set; } = null!;
 }

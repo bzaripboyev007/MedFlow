@@ -149,10 +149,21 @@ public class ReminderService : IReminderService
     {
         var soon = ClinicClock.Today.AddDays(SchedulingConstants.ExpirySoonThresholdDays).ToDateTime(TimeOnly.MinValue);
 
+        // Qoldiq - berish mumkin bo'lgan (muddati o'tmagan) partiyalar bo'yicha: muddati o'tgan dori
+        // javonda tursa ham "bor" deb hisoblanmaydi.
+        var today = ClinicClock.Today.ToDateTime(TimeOnly.MinValue);
+        var batches = _uow.MedicineBatches.Query();
         var medicines = await _uow.Medicines.Query()
+            .Select(m => new
+            {
+                m.Name,
+                StockQty = batches.Where(b => b.MedicineId == m.Id && b.RemainingQty > 0 && b.ExpiryDate >= today)
+                    .Sum(b => (int?)b.RemainingQty) ?? 0,
+                m.MinStockLevel,
+                m.ExpiryDate
+            })
             .Where(m => m.StockQty <= m.MinStockLevel || m.ExpiryDate <= soon)
             .OrderBy(m => m.Name)
-            .Select(m => new { m.Name, m.StockQty, m.MinStockLevel, m.ExpiryDate })
             .ToListAsync(ct);
 
         if (medicines.Count == 0)
@@ -163,7 +174,7 @@ public class ReminderService : IReminderService
         var text = new StringBuilder("💊 Apteka holati:\n");
         foreach (var m in medicines.Where(m => m.StockQty <= m.MinStockLevel))
         {
-            text.Append($"• {m.Name}: {m.StockQty} ta qoldi (minimum {m.MinStockLevel})\n");
+            text.Append($"• {m.Name}: {m.StockQty} ta yaroqli qoldi (minimum {m.MinStockLevel})\n");
         }
 
         foreach (var m in medicines.Where(m => m.ExpiryDate <= soon))

@@ -14,7 +14,8 @@ public class CourseDtoConfig : PerDtoConfig<CourseDto, TreatmentCourse>
         cfg => cfg
             .ForMember(x => x.PatientName, x => x.MapFrom(ent => ent.Patient != null ? ent.Patient.FullName : ""))
             .ForMember(x => x.PrimaryNurseName, x => x.MapFrom(ent => ent.PrimaryNurse != null ? ent.PrimaryNurse.FullName : ""))
-            .ForMember(x => x.PricePerSession, x => x.MapFrom(ent => ent.ServiceType != null ? ent.ServiceType.PricePerSession : 0m))
+            // Kurs ochilgan paytdagi narx (snapshot); eski kurslarda - xizmatning joriy narxi
+            .ForMember(x => x.PricePerSession, x => x.MapFrom(ent => ent.PricePerSession ?? (ent.ServiceType != null ? ent.ServiceType.PricePerSession : 0m)))
             .ForMember(x => x.ProgressText, x => x.MapFrom(ent => ent.CompletedSessions + "/" + ent.TotalSessions + " muolaja bajarildi"))
             // Seans maydonlari SessionDtoConfig bilan bir xil, faqat PatientId kursdan olinadi.
             .ForMember(x => x.Sessions, x => x.MapFrom(ent => ent.Sessions

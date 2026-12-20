@@ -7,6 +7,7 @@ public class BookingMedicineDto
     public int MedicineId { get; set; }
     public string MedicineName { get; set; } = null!;
     public string? Unit { get; set; }
+    [System.ComponentModel.DataAnnotations.Range(1, 1000, ErrorMessage = "Miqdor 1 dan 1000 gacha bo'lishi kerak.")]
     public int Quantity { get; set; }
     public decimal UnitPrice { get; set; }
     public decimal TotalPrice { get; set; }

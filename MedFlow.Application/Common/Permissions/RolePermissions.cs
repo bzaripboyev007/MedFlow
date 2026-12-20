@@ -24,20 +24,26 @@ public static class RolePermissions
         PermissionCode.MedicineView
     };
 
-    /// <summary>Dorixonachi = kassir (kichik klinikada bitta odam): dori narxi, kirim, shkafga sotish, to'lov.</summary>
+    /// <summary>
+    /// Dorixonachi: dori qo'shish, narx, omborga kirim, partiyani hisobdan chiqarish va shkafga sotish.
+    /// Bu amallarning hammasi audit logga yoziladi. To'lov qabul qilish (PaymentCreate) - faqat Admin.
+    /// </summary>
     private static readonly string[] PharmacistCodes =
     {
         PermissionCode.MedicineView,
         PermissionCode.MedicineManage,
-        PermissionCode.WalletPurchase,
-        PermissionCode.PaymentCreate
+        PermissionCode.MedicineEdit,
+        PermissionCode.WalletPurchase
     };
 
     private static readonly string[] AdminOnlyCodes =
     {
         PermissionCode.NurseCreate,
         PermissionCode.NurseEdit,
-        PermissionCode.ServiceTypeCreate
+        PermissionCode.ServiceTypeCreate,
+        // To'lov yozish faqat Admin'da: hamshira yoki dorixonachi istalgan kurs/bron uchun to'lov yoza olmasin.
+        // (Dori narxi va kirimi - dorixonachi + Admin, hamshirada yo'q.)
+        PermissionCode.PaymentCreate
     };
 
     private static readonly IReadOnlyDictionary<string, HashSet<string>> RoleMap = new Dictionary<string, HashSet<string>>

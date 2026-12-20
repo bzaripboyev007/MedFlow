@@ -16,9 +16,12 @@ public static class DependencyInjection
 
         // Audit: ICurrentUser API qatlamida ro'yxatdan o'tadi (HttpContext'dan UserId)
         services.AddScoped<AuditInterceptor>();
+        services.AddScoped<AuthCacheInvalidationInterceptor>();
         services.AddDbContext<MedFlowDbContext>((sp, options) => options
             .UseNpgsql(connectionString)
-            .AddInterceptors(sp.GetRequiredService<AuditInterceptor>()));
+            .AddInterceptors(
+                sp.GetRequiredService<AuditInterceptor>(),
+                sp.GetRequiredService<AuthCacheInvalidationInterceptor>()));
 
         services.AddScoped<IUnitOfWork, UnitOfWork>();
 

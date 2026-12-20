@@ -29,12 +29,14 @@ public class CoursesController : ApiControllerBase
     [HttpPost]
     public async Task<ActionResult<CourseDto>> Create([FromBody] CreateCourseRequest request, CancellationToken ct)
     {
-        if (User.IsPatient() && !await _patients.IsSelfOrChildAsync(User.GetLinkedPatientId()!.Value, request.PatientId, ct))
+        // Admin bo'lmagan har kim (bemor ham, hamshira ham) faqat o'ziga ruxsat etilgan bemorga kurs ochadi:
+        // aks holda hamshira o'zini istalgan bemorga biriktirib, uning ma'lumotlarini ko'ra olardi.
+        if (!User.IsInRole("Admin") && !await _patients.CanAccessPatientAsync(User, request.PatientId, ct))
         {
             return Forbid();
         }
 
-        var result = await _courses.CreateAsync(request, ct);
+        var result = await _courses.CreateAsync(request, User.IsPatient(), ct);
         if (!_courses.IsValid)
         {
             return FromStatus(result, _courses);
@@ -66,7 +68,7 @@ public class CoursesController : ApiControllerBase
     {
         if (User.IsPatient())
         {
-            if (patientId is null || !await _patients.IsSelfOrChildAsync(User.GetLinkedPatientId()!.Value, patientId.Value, ct))
+            if (patientId is null || !await _patients.CanAccessPatientAsync(User, patientId.Value, ct))
             {
                 return Forbid();
             }
@@ -141,7 +143,7 @@ public class CoursesController : ApiControllerBase
     {
         if (User.IsInRole("Admin")) return true;
         if (User.IsNurse()) return User.GetLinkedNurseId() == coursePrimaryNurseId;
-        if (User.IsPatient()) return await _patients.IsSelfOrChildAsync(User.GetLinkedPatientId()!.Value, coursePatientId, ct);
+        if (User.IsPatient()) return await _patients.CanAccessPatientAsync(User, coursePatientId, ct);
         return false;
     }
 }

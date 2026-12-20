@@ -11,4 +11,13 @@ public interface IJwtTokenService
 
     /// <summary>Mijoz yuborgan xom refresh tokenni bazadagi hash bilan solishtirish uchun.</summary>
     string HashToken(string rawToken);
+
+    /// <summary>
+    /// OTP muvaffaqiyatli tekshirilgach mijozga beriladigan bir martalik tasdiq tokeni (imzolangan, qisqa muddatli).
+    /// Ro'yxatdan o'tish va parol tiklash shu tokenni talab qiladi: tasdiq faqat raqamga emas, kodni kiritgan mijozga bog'lanadi.
+    /// </summary>
+    string CreateOtpVerificationToken(long otpId, string phoneNumber, DateTimeOffset expiresAt);
+
+    /// <summary>Tasdiq tokenini tekshiradi; yaroqli bo'lsa (OtpId, PhoneNumber), aks holda null.</summary>
+    (long OtpId, string PhoneNumber)? ValidateOtpVerificationToken(string? token);
 }

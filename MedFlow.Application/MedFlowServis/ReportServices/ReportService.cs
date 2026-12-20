@@ -5,6 +5,7 @@ using MedFlow.Application.MedFlowServis.BookingServices;
 using MedFlow.Application.MedFlowServis.BookingServices.Concrete;
 using MedFlow.Domain.Enums;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
 
 namespace MedFlow.Application.MedFlowServis.ReportServices;
 
@@ -29,11 +30,13 @@ public class ReportService : IReportService
 {
     private readonly IUnitOfWork _uow;
     private readonly IBookingService _bookings;
+    private readonly PricingOptions _pricing;
 
-    public ReportService(IUnitOfWork uow, IBookingService bookings)
+    public ReportService(IUnitOfWork uow, IBookingService bookings, IOptions<PricingOptions> pricing)
     {
         _uow = uow;
         _bookings = bookings;
+        _pricing = pricing.Value;
     }
 
     public async Task<ReportTable?> BuildAsync(string name, DateOnly from, DateOnly to, CancellationToken ct = default)
@@ -198,12 +201,43 @@ public class ReportService : IReportService
         var t = new ReportTable
         {
             Name = "debtors",
-            Title = "Qarzdorlar (yakunlangan, to'lanmagan bronlar)",
-            Columns = { "Bron", "Bemor", "Telefon", "Sana", "Jami", "To'langan", "Qarz" }
+            Title = "Qarzdorlar (to'lanmagan bronlar va yakunlangan, lekin to'lovi yozilmagan kurslar)",
+            Columns = { "Hujjat", "Bemor", "Telefon", "Sana", "Jami", "To'langan", "Qarz" }
         };
         foreach (var b in debtors.Items)
-            t.Rows.Add(new List<object?> { b.Id, b.FullName, b.Phone, b.BookingDate, b.GrandTotal, b.PaidTotal, b.Debt });
-        t.Totals = new List<object?> { "Jami", null, null, null, null, null, debtors.TotalDebt };
+            t.Rows.Add(new List<object?> { $"Bron #{b.Id}", b.FullName, b.Phone, b.BookingDate, b.GrandTotal, b.PaidTotal, b.Debt });
+
+        // Kurslar: to'lov kurs yakunida bir martada yoziladi. Yakunlangan (yoki bajarilgan seansi bor bekor
+        // qilingan) kursning to'lovi hali yozilmagan bo'lsa - bu qarz. Summa taxminiy: to'lov yaratilganda
+        // shkaf qoldiqlari ham qo'shilishi mumkin.
+        var unpaidCourses = await _uow.Courses.Query()
+            .Where(c => (c.Status == CourseStatus.Done || (c.Status == CourseStatus.Cancelled && c.CompletedSessions > 0))
+                        && !_uow.Payments.Query().Any(p => p.CourseId == c.Id))
+            .OrderBy(c => c.StartDate)
+            .Select(c => new
+            {
+                c.Id,
+                PatientName = c.Patient.FullName,
+                Phone = c.Patient.Phone ?? (c.Patient.Parent != null ? c.Patient.Parent.Phone : null),
+                c.StartDate,
+                Service = (c.PricePerSession ?? c.ServiceType.PricePerSession) * c.CompletedSessions,
+                c.LocationType,
+                c.CompletedSessions,
+                c.HomeVisitFee,
+                Medicines = _uow.MedicineIssues.Query().Where(i => i.Session.CourseId == c.Id).Sum(i => (decimal?)i.PriceAtIssue) ?? 0m
+            })
+            .ToListAsync(ct);
+
+        var courseDebt = 0m;
+        foreach (var c in unpaidCourses)
+        {
+            var transport = c.LocationType == LocationType.Home && c.CompletedSessions > 0 ? c.HomeVisitFee ?? _pricing.HomeVisitFee : 0m;
+            var total = c.Service + c.Medicines + transport;
+            courseDebt += total;
+            t.Rows.Add(new List<object?> { $"Kurs #{c.Id}", c.PatientName, c.Phone, c.StartDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), total, 0m, total });
+        }
+
+        t.Totals = new List<object?> { "Jami", null, null, null, null, null, debtors.TotalDebt + courseDebt };
         return t;
     }
 

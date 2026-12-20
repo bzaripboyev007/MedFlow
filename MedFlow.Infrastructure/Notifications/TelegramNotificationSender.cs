@@ -100,18 +100,29 @@ public class TelegramNotificationSender : INotificationSender
             : await _telegram.SendMessageAsync(chatId.Value, message, ct);
     }
 
+    /// <summary>"Phone +998901234567" -> "Phone ***4567": logda to'liq telefon raqami qolmasin.</summary>
+    private static string MaskTarget(string target)
+    {
+        const string prefix = "Phone ";
+        if (!target.StartsWith(prefix, StringComparison.Ordinal)) return target;
+        var phone = target[prefix.Length..];
+        return prefix + (phone.Length > 4 ? "***" + phone[^4..] : "***");
+    }
+
     private async Task SafeAsync(string target, string message, Func<Task<bool>> send)
     {
         try
         {
             if (!await send())
             {
-                _logger.LogInformation("[Notify -> {Target}] yuborilmadi (Telegram bog'lanmagan): {Message}", target, message);
+                // Xabar matni (ism, manzil, chek, dorilar) va telefon logga yozilmaydi: loglar diskda
+                // 30 kun saqlanadi va bemor ma'lumoti u yerga tushmasligi kerak.
+                _logger.LogDebug("[Notify -> {Target}] yuborilmadi (Telegram bog'lanmagan), {Length} belgi.", MaskTarget(target), message.Length);
             }
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            _logger.LogWarning(ex, "[Notify -> {Target}] xatolik: {Message}", target, message);
+            _logger.LogWarning(ex, "[Notify -> {Target}] xatolik ({Length} belgili xabar).", MaskTarget(target), message.Length);
         }
     }
 }

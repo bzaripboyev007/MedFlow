@@ -104,13 +104,21 @@ public class NurseService : StatusGenericHandler, INurseService
         if (gender is { } g) query = query.Where(n => n.Gender == g);
 
         var nurses = await query.OrderBy(n => n.FullName).ToListAsync(ct);
-        var result = new List<NurseDto>();
-        foreach (var nurse in nurses)
-        {
-            result.Add(await ToDtoAsync(nurse, ct));
-        }
 
-        return result;
+        // Yakunlangan kurslar soni hamma hamshira uchun bitta GROUP BY so'rovda (ilgari har biri uchun alohida)
+        var ids = nurses.Select(n => n.Id).ToList();
+        var completed = await _uow.Courses.Query()
+            .Where(c => ids.Contains(c.PrimaryNurseId) && c.Status == CourseStatus.Done)
+            .GroupBy(c => c.PrimaryNurseId)
+            .Select(g => new { NurseId = g.Key, Count = g.Count() })
+            .ToDictionaryAsync(x => x.NurseId, x => x.Count, ct);
+
+        return nurses.Select(n =>
+        {
+            var dto = EntityProjection<Nurse, NurseDto>.Map(n);
+            dto.CompletedCoursesCount = completed.GetValueOrDefault(n.Id);
+            return dto;
+        }).ToList();
     }
 
     public async Task<PagedResultDto<NurseDto>> SortFilterAsync(NurseSortFilterRequest request, CancellationToken ct = default)
@@ -176,9 +184,9 @@ public class NurseService : StatusGenericHandler, INurseService
 
     public async Task<bool> ChangePasswordAsync(int nurseId, string newPassword, CancellationToken ct = default)
     {
-        if (string.IsNullOrWhiteSpace(newPassword) || newPassword.Length < AuthConstants.MinPasswordLength)
+        if (PasswordPolicy.Validate(newPassword) is { } passwordError)
         {
-            AddError($"Parol kamida {AuthConstants.MinPasswordLength} belgidan iborat bo'lishi kerak.");
+            AddError(passwordError);
             return false;
         }
 
@@ -239,6 +247,7 @@ public class NurseService : StatusGenericHandler, INurseService
         nurse.FullName = request.FullName;
         nurse.Phone = phoneNumber;
         nurse.Specialization = request.Specialization;
+        var deactivated = nurse.IsActive && !request.IsActive;
         nurse.IsActive = request.IsActive;
         nurse.PricePerVisit = request.PricePerVisit;
 
@@ -252,11 +261,54 @@ public class NurseService : StatusGenericHandler, INurseService
             user.FullName = request.FullName;
             user.PhoneNumber = phoneNumber;
             _uow.Users.Update(user);
+
+            // Ishdan bo'shatilgan hamshira darhol chiqariladi: refresh tokenlari bekor, access tokeni rad etiladi.
+            if (deactivated)
+            {
+                await UserPasswordReset.RevokeAllSessionsAsync(_uow, user, ct);
+            }
         }
 
         await _uow.SaveChangesAsync(ct);
 
-        return await ToDtoAsync(nurse, ct);
+        var dto = await ToDtoAsync(nurse, ct);
+        if (deactivated)
+        {
+            dto.Conflicts = await FindFutureWorkAsync(id, ct);
+        }
+
+        return dto;
+    }
+
+    /// <summary>Hamshiraning kelajakdagi ochiq seans va bronlari (faolsizlantirishda ogohlantirish uchun).</summary>
+    private async Task<List<string>> FindFutureWorkAsync(int nurseId, CancellationToken ct)
+    {
+        var now = ClinicClock.Now;
+        var today = ClinicClock.Today.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
+
+        var sessions = await _uow.Sessions.Query()
+            .Where(s => s.NurseId == nurseId && s.Status == SessionStatus.Pending && s.ScheduledAt >= now)
+            .OrderBy(s => s.ScheduledAt)
+            .Select(s => new { s.CourseId, s.ScheduledAt, s.Course.Patient.FullName })
+            .ToListAsync(ct);
+        var bookings = await _uow.Bookings.Query()
+            .Where(b => b.NurseId == nurseId && !b.IsDeleted && StatusIdConst.ActiveBookingStatuses.Contains(b.StatusId)
+                        && string.Compare(b.BookingDate, today) >= 0)
+            .OrderBy(b => b.BookingDate).ThenBy(b => b.BookingTime)
+            .Select(b => new { b.Id, b.BookingDate, b.BookingTime, b.FullName })
+            .ToListAsync(ct);
+
+        var result = sessions
+            .GroupBy(s => s.CourseId)
+            .Select(g => $"Kurs #{g.Key} ({g.First().FullName}): {g.Count()} ta seans, birinchisi {g.First().ScheduledAt:dd.MM.yyyy HH:mm}")
+            .ToList();
+        result.AddRange(bookings.Select(b => $"Bron #{b.Id} ({b.FullName}): {b.BookingDate} {b.BookingTime}"));
+        if (result.Count > 0)
+        {
+            result.Insert(0, "Hamshira faolsizlantirildi, lekin unga quyidagi ishlar biriktirilgan - boshqa hamshiraga o'tkazing:");
+        }
+
+        return result;
     }
 
     public async Task<List<BusySlotDto>> GetAvailabilityAsync(int nurseId, DateTime date, CancellationToken ct = default)

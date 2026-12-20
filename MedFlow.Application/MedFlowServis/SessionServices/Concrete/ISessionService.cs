@@ -13,7 +13,8 @@ public interface ISessionService : IStatusGeneric
     Task<int> SweepMissedSessionsAsync(CancellationToken ct = default);
 
     /// <summary>Bemor iltimosi: seans (va keyingilari) hamshira bo'sh bo'lgan eng yaqin kunga suriladi.</summary>
-    Task<SessionDto?> PostponeAsync(long sessionId, CancellationToken ct = default);
+    /// <param name="byStaff">Admin ko'chirsa - bemorning ko'chirish limiti qo'llanmaydi va sanalmaydi.</param>
+    Task<SessionDto?> PostponeAsync(long sessionId, bool byStaff = false, CancellationToken ct = default);
 
     /// <summary>Telegram "🔁 Ko'chirish" tugmasidan: chat egasi tekshiriladi, javob matni qaytadi.</summary>
     Task<string> PostponeFromTelegramAsync(long sessionId, long chatId, CancellationToken ct = default);

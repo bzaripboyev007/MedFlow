@@ -17,6 +17,9 @@ public interface IFileStorageService
     /// Bron retseptlari shu yo'l bilan beriladi: anonim forma orqali kelgani uchun havola ochiq tarqatilmaydi.
     /// </summary>
     Task<StoredFile?> OpenReadAsync(string storageKey, CancellationToken ct = default);
+
+    /// <summary>Faylni o'chiradi (yo'q bo'lsa - xato emas).</summary>
+    Task DeleteAsync(string storageKey, CancellationToken ct = default);
 }
 
 /// <summary>Xotiradan o'qilgan fayl: mazmuni va turi.</summary>

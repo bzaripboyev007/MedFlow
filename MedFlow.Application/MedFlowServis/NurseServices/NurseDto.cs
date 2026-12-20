@@ -24,4 +24,11 @@ public class NurseDto : BaseListDto<int>, ILinkToEntity<Nurse>
     /// <summary>Modeldan olinmaydi - servis alohida so'rov bilan hisoblaydi.</summary>
     public int CompletedCoursesCount { get; set; }
     public bool IsActive { get; set; }
+
+    /// <summary>
+    /// Modeldan olinmaydi. Hamshira faolsizlantirilganda: unga biriktirilgan kelajakdagi seans va bronlar
+    /// ro'yxati - ular avtomatik ko'chirilmaydi, admin boshqa hamshiraga o'tkazishi kerak.
+    /// </summary>
+    [IgnoreMap]
+    public List<string> Conflicts { get; set; } = new();
 }

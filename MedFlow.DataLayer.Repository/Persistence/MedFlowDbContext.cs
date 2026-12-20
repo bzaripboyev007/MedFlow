@@ -31,6 +31,8 @@ public class MedFlowDbContext : DbContext
     public DbSet<BookingPayment> BookingPayments => Set<BookingPayment>();
     public DbSet<MedicineBatch> MedicineBatches => Set<MedicineBatch>();
     public DbSet<AuditLog> AuditLogs => Set<AuditLog>();
+    public DbSet<JobRun> JobRuns => Set<JobRun>();
+    public DbSet<PendingUpload> PendingUploads => Set<PendingUpload>();
     public DbSet<NurseFeedback> NurseFeedbacks => Set<NurseFeedback>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)

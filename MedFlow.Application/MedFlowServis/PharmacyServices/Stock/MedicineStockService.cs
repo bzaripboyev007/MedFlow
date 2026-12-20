@@ -26,7 +26,7 @@ public class MedicineStockService : IMedicineStockService
 
     public async Task<List<BatchTake>?> TakeAsync(Medicine medicine, int quantity, CancellationToken ct = default)
     {
-        var batches = await LoadBatchesAsync(medicine.Id, ct);
+        var batches = await LoadActiveBatchesAsync(medicine.Id, ct);
         var today = Today;
 
         // FEFO: First Expired, First Out - muddati yaqini birinchi, bir xil muddatda eski kirim birinchi
@@ -85,7 +85,7 @@ public class MedicineStockService : IMedicineStockService
 
     public async Task<MedicineBatch> ReceiveAsync(Medicine medicine, int quantity, DateTime expiryDate, string? batchNo, decimal purchasePrice, CancellationToken ct = default)
     {
-        var batches = await LoadBatchesAsync(medicine.Id, ct);
+        var batches = await LoadActiveBatchesAsync(medicine.Id, ct);
         var batch = NewBatch(medicine.Id, quantity, expiryDate, batchNo, purchasePrice);
         await _uow.MedicineBatches.AddAsync(batch, ct);
         batches.Add(batch);
@@ -98,7 +98,7 @@ public class MedicineStockService : IMedicineStockService
     {
         var medicine = await _uow.Medicines.GetByIdAsync(batch.MedicineId, ct)
                        ?? throw new InvalidOperationException($"Medicine {batch.MedicineId} not found.");
-        var batches = await LoadBatchesAsync(batch.MedicineId, ct);
+        var batches = await LoadActiveBatchesAsync(batch.MedicineId, ct, includeBatchId: batch.Id);
         var tracked = batches.First(b => b.Id == batch.Id);
 
         var qty = tracked.RemainingQty;
@@ -111,8 +111,19 @@ public class MedicineStockService : IMedicineStockService
         return qty;
     }
 
+    /// <summary>Barcha partiyalar (tarix bilan) - faqat qaytarishda kerak: dori o'zi olingan (bo'shagan) partiyaga qaytadi.</summary>
     private Task<List<MedicineBatch>> LoadBatchesAsync(int medicineId, CancellationToken ct) =>
         _uow.MedicineBatches.Query().Where(b => b.MedicineId == medicineId).ToListAsync(ct);
+
+    /// <summary>
+    /// Faqat qoldig'i bor partiyalar (+ kerak bo'lsa bitta aniq partiya). Berish/kirim/hisobdan chiqarishda
+    /// bo'shagan eski partiyalar kerak emas - yillar o'tib ular yuzlab bo'lib, har amalni sekinlashtirardi.
+    /// Qoldiq (StockQty) baribir to'g'ri: bo'sh partiyalar yig'indiga 0 qo'shadi.
+    /// </summary>
+    private Task<List<MedicineBatch>> LoadActiveBatchesAsync(int medicineId, CancellationToken ct, long? includeBatchId = null) =>
+        _uow.MedicineBatches.Query()
+            .Where(b => b.MedicineId == medicineId && (b.RemainingQty > 0 || b.Id == includeBatchId))
+            .ToListAsync(ct);
 
     private static MedicineBatch NewBatch(int medicineId, int quantity, DateTime expiryDate, string? batchNo, decimal purchasePrice) => new()
     {
@@ -140,6 +151,7 @@ public class MedicineStockService : IMedicineStockService
         }
         else if (batches.Count > 0)
         {
+            // Qoldiq qolmadi: kartada oxirgi ko'rilgan partiyaning muddati qoladi
             medicine.ExpiryDate = batches.Max(b => b.ExpiryDate);
         }
 

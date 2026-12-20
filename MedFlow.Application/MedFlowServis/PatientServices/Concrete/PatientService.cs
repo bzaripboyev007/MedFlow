@@ -22,6 +22,12 @@ public class PatientService : StatusGenericHandler, IPatientService
 
     public async Task<PatientDto?> CreateAsync(CreatePatientRequest request, CancellationToken ct = default)
     {
+        if (BirthDateRules.Validate(request.BirthDate) is { } birthError)
+        {
+            AddError(birthError);
+            return null;
+        }
+
         var phoneNumber = PhoneNumberNormalizer.Normalize(request.Phone);
         if (!PhoneNumberNormalizer.IsValidUzbek(phoneNumber))
         {
@@ -112,8 +118,15 @@ public class PatientService : StatusGenericHandler, IPatientService
         // "Yangi" (hali kelmagan) va "Bekor qilindi" bronlar tashrif hisoblanmaydi.
         // BOOKING_DATE "yyyy-MM-dd", BOOKING_TIME "HH:mm" matn bo'lgani uchun Max()/Min()
         // xronologik tartibga mos keladi.
+        // Faqat shu bemorlarning telefonlari bo'yicha: ilgari har so'rovda butun bronlar jadvali yuklanardi.
+        var patientPhones = patients
+            .SelectMany(p => PhoneNumberNormalizer.StorageForms(p.Phone))
+            .Where(p => p.Length > 0)
+            .Distinct()
+            .ToList();
+
         var bookingRows = await _uow.Bookings.Query()
-            .Where(b => StatusIdConst.VisitedBookingStatuses.Contains(b.StatusId))
+            .Where(b => StatusIdConst.VisitedBookingStatuses.Contains(b.StatusId) && patientPhones.Contains(b.Phone))
             .GroupBy(b => b.Phone)
             .Select(g => new
             {
@@ -234,6 +247,23 @@ public class PatientService : StatusGenericHandler, IPatientService
             return null;
         }
 
+        // Bemorning kirish hisobi (bo'lsa) ham yangi raqamga o'tadi - hamshira profilidagi kabi.
+        // Aks holda "Mening bronlarim" (login raqami bo'yicha) va eslatmalar (karta raqami bo'yicha)
+        // turli raqamlarga qarab qolardi.
+        var user = await _uow.Users.Query().FirstOrDefaultAsync(u => u.LinkedPatientId == id, ct);
+        if (user is not null && !PhoneNumberNormalizer.SameNumber(user.PhoneNumber, phoneNumber))
+        {
+            var phoneForms = PhoneNumberNormalizer.StorageForms(phoneNumber);
+            if (await _uow.Users.Query().AnyAsync(u => u.Id != user.Id && phoneForms.Contains(u.PhoneNumber), ct))
+            {
+                AddError("Bu telefon raqami bilan boshqa foydalanuvchi ro'yxatdan o'tgan.");
+                return null;
+            }
+
+            user.PhoneNumber = phoneNumber;
+            _uow.Users.Update(user);
+        }
+
         patient.FullName = request.FullName;
         patient.Phone = phoneNumber;
         patient.Allergies = request.Allergies;
@@ -246,9 +276,9 @@ public class PatientService : StatusGenericHandler, IPatientService
 
     public async Task<bool> ChangePasswordAsync(long patientId, string newPassword, CancellationToken ct = default)
     {
-        if (string.IsNullOrWhiteSpace(newPassword) || newPassword.Length < AuthConstants.MinPasswordLength)
+        if (PasswordPolicy.Validate(newPassword) is { } passwordError)
         {
-            AddError($"Parol kamida {AuthConstants.MinPasswordLength} belgidan iborat bo'lishi kerak.");
+            AddError(passwordError);
             return false;
         }
 
@@ -279,10 +309,40 @@ public class PatientService : StatusGenericHandler, IPatientService
         return target is not null && target.ParentId == callerPatientId;
     }
 
-    public Task<bool> IsAssignedNurseAsync(int nurseId, long patientId, CancellationToken ct = default)
+    // Hamshira faqat o'ziga kurs/seans orqali biriktirilgan bemorni ko'radi. Telefon bo'yicha bron mosligi
+    // ruxsat bermaydi: anonim bronni istalgan kishi istalgan telefon bilan yarata oladi.
+    public async Task<bool> IsAssignedNurseAsync(int nurseId, long patientId, CancellationToken ct = default)
     {
-        return _uow.Courses.Query()
-            .AnyAsync(c => c.PatientId == patientId
-                           && (c.PrimaryNurseId == nurseId || c.Sessions.Any(s => s.NurseId == nurseId)), ct);
+        if (await _uow.Courses.Query()
+                .AnyAsync(c => c.PatientId == patientId
+                               && (c.PrimaryNurseId == nurseId || c.Sessions.Any(s => s.NurseId == nurseId)), ct))
+        {
+            return true;
+        }
+
+        // Kursi hali yo'q yangi bemor: hamshira unga biriktirilgan (bekor qilinmagan) bron orqali ishlaydi.
+        // Ilgari bu holda hamshira retseptni tasdiqlay olmasdi, kurs esa tasdiqlangan retseptsiz ochilmaydi -
+        // natijada faqat Admin ish boshlay olardi. Bron bemor kartasiga bog'langan bo'lsa yoki telefon
+        // (bemorniki yoki ota-onasiniki) va ism mos kelsa - hamshira shu bemor bilan ishlayapti.
+        var patient = await _uow.Patients.Query()
+            .Where(p => p.Id == patientId)
+            .Select(p => new { p.FullName, p.Phone, ParentPhone = p.Parent != null ? p.Parent.Phone : null })
+            .FirstOrDefaultAsync(ct);
+        if (patient is null)
+        {
+            return false;
+        }
+
+        var forms = new[] { patient.Phone, patient.ParentPhone }
+            .Where(p => !string.IsNullOrWhiteSpace(p))
+            .SelectMany(p => PhoneNumberNormalizer.StorageForms(p!).Append(p!.Trim()))
+            .Distinct()
+            .ToArray();
+        var name = patient.FullName?.Trim().ToLower() ?? string.Empty;
+
+        return await _uow.Bookings.Query()
+            .AnyAsync(b => b.NurseId == nurseId && !b.IsDeleted && b.StatusId != StatusIdConst.CANCELED
+                           && (b.PatientId == patientId
+                               || (forms.Contains(b.Phone) && b.FullName.Trim().ToLower() == name)), ct);
     }
 }

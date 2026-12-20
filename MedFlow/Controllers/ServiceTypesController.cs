@@ -4,6 +4,8 @@ using MedFlow.Application.MedFlowServis.ServiceTypeServices;
 using MedFlow.Application.MedFlowServis.ServiceTypeServices.Concrete;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
+using MedFlow.Auth;
 using Microsoft.Extensions.Options;
 
 namespace MedFlow.Controllers;
@@ -24,6 +26,7 @@ public class ServiceTypesController : ApiControllerBase
     /// <summary>Narxlar (yo'l haqi, standart tashrif narxi) - frontend o'zida nusxa saqlamasin.</summary>
     [HttpGet]
     [AllowAnonymous]
+    [EnableRateLimiting(RateLimitPolicies.PublicRead)]
     public ActionResult<PricingOptions> Pricing() => Ok(_pricing);
 
     [HttpPost]

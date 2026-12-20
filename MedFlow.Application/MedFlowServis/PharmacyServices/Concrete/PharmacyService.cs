@@ -85,6 +85,12 @@ public class PharmacyService : StatusGenericHandler, IPharmacyService
 
     public async Task<MedicineDto?> UpdateAsync(int id, UpdateMedicineRequest request, CancellationToken ct = default)
     {
+        if (request.Price < 0 || request.MinStockLevel < 0)
+        {
+            AddError("Narx va minimal qoldiq manfiy bo'lishi mumkin emas.");
+            return null;
+        }
+
         var medicine = await _uow.Medicines.GetByIdAsync(id, ct);
         if (medicine is null)
         {
@@ -97,7 +103,15 @@ public class PharmacyService : StatusGenericHandler, IPharmacyService
             return null;
         }
 
-        medicine.Name = request.Name.Trim();
+        // Nomni boshqa mavjud dori nomiga o'zgartirib bo'lmaydi (bazada ham unikal indeks bor)
+        var newName = request.Name.Trim();
+        if (await _uow.Medicines.Query().AnyAsync(m => m.Id != id && m.Name.Trim().ToLower() == newName.ToLower(), ct))
+        {
+            AddError($"\"{newName}\" nomli dori allaqachon bor.");
+            return null;
+        }
+
+        medicine.Name = newName;
         medicine.Unit = string.IsNullOrWhiteSpace(request.Unit) ? "dona" : request.Unit.Trim();
         medicine.ActiveIngredient = CleanIngredient(request.ActiveIngredient);
         medicine.Price = request.Price;
@@ -237,9 +251,14 @@ public class PharmacyService : StatusGenericHandler, IPharmacyService
     public async Task<List<MedicineDto>> GetAlertsAsync(CancellationToken ct = default)
     {
         var expiryThreshold = MedicineDtoConfig.ExpirySoonThreshold;
+        // Kam qoldiq - berish mumkin bo'lgan (muddati o'tmagan) qoldiq bo'yicha
+        var today = ClinicClock.Today.ToDateTime(TimeOnly.MinValue);
+        var batches = _uow.MedicineBatches.Query();
 
         return await _uow.Medicines.Query()
-            .Where(m => m.StockQty <= m.MinStockLevel || m.ExpiryDate <= expiryThreshold)
+            .Where(m => (batches.Where(b => b.MedicineId == m.Id && b.RemainingQty > 0 && b.ExpiryDate >= today)
+                             .Sum(b => (int?)b.RemainingQty) ?? 0) <= m.MinStockLevel
+                        || m.ExpiryDate <= expiryThreshold)
             .OrderBy(m => m.Name)
             .ProjectTo<MedicineDto>()
             .ToListAsync(ct);

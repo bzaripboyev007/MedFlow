@@ -116,6 +116,11 @@ namespace MedFlow.DataLayer.Repository.Persistence.Migrations
                         .HasColumnType("character varying(200)")
                         .HasColumnName("FULL_NAME");
 
+                    b.Property<decimal?>("HomeVisitFee")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)")
+                        .HasColumnName("HOME_VISIT_FEE");
+
                     b.Property<bool>("IsDeleted")
                         .HasColumnType("boolean")
                         .HasColumnName("IS_DELETED");
@@ -182,7 +187,11 @@ namespace MedFlow.DataLayer.Repository.Persistence.Migrations
 
                     b.HasIndex("PatientId");
 
+                    b.HasIndex("Phone");
+
                     b.HasIndex("StatusId");
+
+                    b.HasIndex("BookingDate", "StatusId");
 
                     b.HasIndex("NurseId", "BookingDate");
 
@@ -242,6 +251,8 @@ namespace MedFlow.DataLayer.Repository.Persistence.Migrations
                     b.HasIndex("BatchId");
 
                     b.HasIndex("BookingId");
+
+                    b.HasIndex("IssuedAt");
 
                     b.HasIndex("MedicineId");
 
@@ -404,6 +415,26 @@ namespace MedFlow.DataLayer.Repository.Persistence.Migrations
                             NameUz = "Yakunlandi",
                             NameUzCyrl = "Якунланди"
                         });
+                });
+
+            modelBuilder.Entity("MedFlow.Domain.Entities.JobRun", b =>
+                {
+                    b.Property<string>("Name")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("NAME");
+
+                    b.Property<DateTime>("RunDate")
+                        .HasColumnType("date")
+                        .HasColumnName("RUN_DATE");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("CREATED_AT");
+
+                    b.HasKey("Name", "RunDate");
+
+                    b.ToTable("JOB_RUNS", "ADM");
                 });
 
             modelBuilder.Entity("MedFlow.Domain.Entities.Medicine", b =>
@@ -584,6 +615,8 @@ namespace MedFlow.DataLayer.Repository.Persistence.Migrations
                     b.HasKey("Id");
 
                     b.HasIndex("BatchId");
+
+                    b.HasIndex("IssuedAt");
 
                     b.HasIndex("MedicineId");
 
@@ -820,8 +853,8 @@ namespace MedFlow.DataLayer.Repository.Persistence.Migrations
                         .HasColumnName("ATTEMPT_COUNT");
 
                     b.Property<string>("Code")
-                        .HasMaxLength(10)
-                        .HasColumnType("character varying(10)")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
                         .HasColumnName("CODE");
 
                     b.Property<DateTimeOffset>("CreatedAt")
@@ -966,6 +999,11 @@ namespace MedFlow.DataLayer.Repository.Persistence.Migrations
                         .HasColumnType("integer")
                         .HasColumnName("SOURCE");
 
+                    b.Property<decimal?>("UnitPrice")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)")
+                        .HasColumnName("UNIT_PRICE");
+
                     b.Property<uint>("Version")
                         .IsConcurrencyToken()
                         .ValueGeneratedOnAddOrUpdate()
@@ -1041,9 +1079,27 @@ namespace MedFlow.DataLayer.Repository.Persistence.Migrations
                     b.HasIndex("CourseId")
                         .IsUnique();
 
+                    b.HasIndex("PaidAt");
+
                     b.HasIndex("PatientId");
 
                     b.ToTable("PAYMENTS", "PAYMENT");
+                });
+
+            modelBuilder.Entity("MedFlow.Domain.Entities.PendingUpload", b =>
+                {
+                    b.Property<string>("StorageKey")
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)")
+                        .HasColumnName("STORAGE_KEY");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("CREATED_AT");
+
+                    b.HasKey("StorageKey");
+
+                    b.ToTable("PENDING_UPLOADS", "ADM");
                 });
 
             modelBuilder.Entity("MedFlow.Domain.Entities.Prescription", b =>
@@ -1212,11 +1268,19 @@ namespace MedFlow.DataLayer.Repository.Persistence.Migrations
                         .HasColumnType("integer")
                         .HasColumnName("STATUS");
 
+                    b.Property<uint>("Version")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
                     b.HasKey("Id");
 
                     b.HasIndex("CourseId");
 
                     b.HasIndex("NurseId", "ScheduledAt");
+
+                    b.HasIndex("Status", "ScheduledAt");
 
                     b.ToTable("SESSIONS", "CLINIC");
                 });
@@ -1288,6 +1352,11 @@ namespace MedFlow.DataLayer.Repository.Persistence.Migrations
                         .HasColumnType("integer")
                         .HasColumnName("DURATION_DAYS");
 
+                    b.Property<decimal?>("HomeVisitFee")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)")
+                        .HasColumnName("HOME_VISIT_FEE");
+
                     b.Property<int>("LocationType")
                         .HasColumnType("integer")
                         .HasColumnName("LOCATION_TYPE");
@@ -1297,6 +1366,10 @@ namespace MedFlow.DataLayer.Repository.Persistence.Migrations
                         .HasColumnType("bigint")
                         .HasColumnName("PATIENT_ID");
 
+                    b.Property<int>("PostponeCount")
+                        .HasColumnType("integer")
+                        .HasColumnName("POSTPONE_COUNT");
+
                     b.Property<int[]>("PreferredTimesMinutes")
                         .HasColumnType("integer[]")
                         .HasColumnName("PREFERRED_TIMES_MINUTES");
@@ -1305,6 +1378,11 @@ namespace MedFlow.DataLayer.Repository.Persistence.Migrations
                         .HasPrecision(19)
                         .HasColumnType("bigint")
                         .HasColumnName("PRESCRIPTION_ID");
+
+                    b.Property<decimal?>("PricePerSession")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)")
+                        .HasColumnName("PRICE_PER_SESSION");
 
                     b.Property<int>("PrimaryNurseId")
                         .HasPrecision(10)
@@ -1332,6 +1410,12 @@ namespace MedFlow.DataLayer.Repository.Persistence.Migrations
                         .HasColumnType("integer")
                         .HasColumnName("TOTAL_SESSIONS");
 
+                    b.Property<uint>("Version")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
                     b.HasKey("Id");
 
                     b.HasIndex("PatientId");
@@ -1341,6 +1425,8 @@ namespace MedFlow.DataLayer.Repository.Persistence.Migrations
                     b.HasIndex("PrimaryNurseId");
 
                     b.HasIndex("ServiceTypeId");
+
+                    b.HasIndex("Status");
 
                     b.ToTable("TREATMENT_COURSES", "CLINIC");
                 });
@@ -1399,6 +1485,11 @@ namespace MedFlow.DataLayer.Repository.Persistence.Migrations
                     b.Property<int>("Role")
                         .HasColumnType("integer")
                         .HasColumnName("ROLE");
+
+                    b.Property<string>("SecurityStamp")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("SECURITY_STAMP");
 
                     b.HasKey("Id");
 

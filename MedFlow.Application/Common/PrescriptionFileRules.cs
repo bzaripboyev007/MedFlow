@@ -70,6 +70,54 @@ public static class PrescriptionFileRules
     }
 
     /// <summary>
+    /// Onlayn bron formasidan kelgan retsept rasmini tekshiradi: faqat "data:image/jpeg|png;base64,..."
+    /// ko'rinishi, hajmi chegarada va baytlari haqiqatan jpg/png bo'lsa qabul qilinadi.
+    /// </summary>
+    public static bool TryValidateImageDataUrl(string value, out string? error)
+    {
+        error = null;
+        var trimmed = value.Trim();
+
+        string extension;
+        if (trimmed.StartsWith("data:image/jpeg;base64,", StringComparison.OrdinalIgnoreCase)
+            || trimmed.StartsWith("data:image/jpg;base64,", StringComparison.OrdinalIgnoreCase))
+        {
+            extension = ".jpg";
+        }
+        else if (trimmed.StartsWith("data:image/png;base64,", StringComparison.OrdinalIgnoreCase))
+        {
+            extension = ".png";
+        }
+        else
+        {
+            error = "Retsept faqat jpg yoki png rasm ko'rinishida yuklanadi.";
+            return false;
+        }
+
+        var base64 = trimmed[(trimmed.IndexOf(',') + 1)..];
+        // base64 asl hajmdan ~4/3 marta katta.
+        if (base64.Length > MaxFileSizeBytes / 3 * 4 + 4)
+        {
+            error = $"Fayl hajmi {MaxFileSizeBytes / (1024 * 1024)} MB dan oshmasligi kerak.";
+            return false;
+        }
+
+        byte[] bytes;
+        try
+        {
+            bytes = Convert.FromBase64String(base64);
+        }
+        catch (FormatException)
+        {
+            error = "Retsept rasmi buzilgan.";
+            return false;
+        }
+
+        using var stream = new MemoryStream(bytes);
+        return TryValidate(stream, "file" + extension, out _, out error);
+    }
+
+    /// <summary>
     /// Bazadagi qiymatdan fayl kalitini ajratadi. Eski yozuvlarda to'liq ochiq URL
     /// ("http://host:9000/bucket/abc.jpg") saqlangan, yangilarida faqat kalit ("abc.jpg").
     /// </summary>

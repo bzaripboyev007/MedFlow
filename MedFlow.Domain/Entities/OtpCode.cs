@@ -20,8 +20,9 @@ public partial class OtpCode : IHaveIdProp<long>
     [StringLength(30)]
     public string PhoneNumber { get; set; } = null!;
 
+    /// <summary>Kodning SHA-256 xeshi (hex). Kodning o'zi bazada saqlanmaydi.</summary>
     [Column("CODE")]
-    [StringLength(10)]
+    [StringLength(64)]
     public string Code { get; set; } = null!;
 
     [Column("EXPIRES_AT")]

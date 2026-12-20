@@ -19,6 +19,14 @@ public partial class Session : IHaveIdProp<long>
     [Precision(19)]
     public long Id { get; set; }
 
+    /// <summary>
+    /// Optimistik concurrency: PostgreSQL'ning tizim ustuni xmin. Ikki parallel so'rov bir yozuvni
+    /// o'zgartirsa, ikkinchisi DbUpdateConcurrencyException oladi (409) - qoldiq manfiy bo'lmaydi,
+    /// seans ikki marta yakunlanmaydi.
+    /// </summary>
+    [Timestamp]
+    public uint Version { get; set; }
+
     [Column("COURSE_ID")]
     [Precision(19)]
     public long CourseId { get; set; }

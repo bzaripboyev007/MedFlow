@@ -44,6 +44,11 @@ public partial class PatientMedicineWallet : IHaveIdProp<long>
     [Timestamp]
     public uint Version { get; set; }
 
+    /// <summary>Dorixonadan olinganda xarid paytidagi bir dona narxi (eski yozuvlarda null - joriy narx olinadi).</summary>
+    [Column("UNIT_PRICE")]
+    [Precision(18, 2)]
+    public decimal? UnitPrice { get; set; }
+
     [Column("SOURCE")]
     public WalletSource Source { get; set; }
 

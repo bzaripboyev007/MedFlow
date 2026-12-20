@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.RateLimiting;
 using MedFlow.Application.Common;
 using MedFlow.Application.Common.Permissions;
 using MedFlow.Application.MedFlowServis.PatientServices.Concrete;
@@ -23,17 +24,18 @@ public class PrescriptionsController : ApiControllerBase
     }
 
     [HttpPost("{patientId:long}")]
+    [EnableRateLimiting(RateLimitPolicies.FileUpload)]
     // Fayl qoidasidagi chegaradan biroz katta: multipart sarlavhalari ham so'rov hajmiga kiradi.
     [RequestSizeLimit(PrescriptionFileRules.MaxFileSizeBytes + 1024 * 1024)]
     [RequestFormLimits(MultipartBodyLengthLimit = PrescriptionFileRules.MaxFileSizeBytes + 1024 * 1024)]
     public async Task<ActionResult<PrescriptionDto>> Upload(long patientId, IFormFile file, CancellationToken ct)
     {
-        if (User.IsPatient() && !await _patients.IsSelfOrChildAsync(User.GetLinkedPatientId()!.Value, patientId, ct))
+        if (!await _patients.CanAccessPatientAsync(User, patientId, ct))
         {
             return Forbid();
         }
 
-        if (file.Length == 0)
+        if (file is null || file.Length == 0)
         {
             return BadRequest(new { error = "Fayl bo'sh." });
         }
@@ -57,9 +59,8 @@ public class PrescriptionsController : ApiControllerBase
             return FromStatus(result, _prescriptions);
         }
 
-        // IDOR himoyasi: bemor faqat o'zining yoki farzandining retseptini ochadi
-        // (Upload/ListByPatient bilan bir xil qoida).
-        if (User.IsPatient() && !await _patients.IsSelfOrChildAsync(User.GetLinkedPatientId()!.Value, result!.PatientId, ct))
+        // IDOR himoyasi: bemor - o'zi/farzandi, hamshira - o'ziga biriktirilgan bemor (Upload/ListByPatient bilan bir xil qoida).
+        if (!await _patients.CanAccessPatientAsync(User, result!.PatientId, ct))
         {
             return Forbid();
         }
@@ -70,7 +71,7 @@ public class PrescriptionsController : ApiControllerBase
     [HttpGet("{patientId:long}")]
     public async Task<ActionResult<List<PrescriptionDto>>> ListByPatient(long patientId, CancellationToken ct)
     {
-        if (User.IsPatient() && !await _patients.IsSelfOrChildAsync(User.GetLinkedPatientId()!.Value, patientId, ct))
+        if (!await _patients.CanAccessPatientAsync(User, patientId, ct))
         {
             return Forbid();
         }
@@ -83,8 +84,33 @@ public class PrescriptionsController : ApiControllerBase
     [Authorize(Policy = PermissionCode.PrescriptionVerify)]
     public async Task<ActionResult<PrescriptionDto>> Verify(long id, [FromBody] VerifyPrescriptionRequest request, CancellationToken ct)
     {
+        var prescription = await _prescriptions.GetByIdAsync(id, ct);
+        if (!_prescriptions.IsValid)
+        {
+            return FromStatus(prescription, _prescriptions);
+        }
+
+        if (!await _patients.CanAccessPatientAsync(User, prescription!.PatientId, ct))
+        {
+            return Forbid();
+        }
+
         // Hamshira faqat o'z nomidan tasdiqlaydi; boshqa hamshira Id sini faqat Admin ko'rsata oladi.
-        var nurseId = User.IsNurse() ? User.GetLinkedNurseId() ?? request.NurseId : request.NurseId;
+        int nurseId;
+        if (User.IsNurse())
+        {
+            if (User.GetLinkedNurseId() is not int ownId)
+            {
+                return Forbid();
+            }
+
+            nurseId = ownId;
+        }
+        else
+        {
+            nurseId = request.NurseId;
+        }
+
         var result = await _prescriptions.VerifyAsync(id, nurseId, ct);
         return FromStatus(result, _prescriptions);
     }

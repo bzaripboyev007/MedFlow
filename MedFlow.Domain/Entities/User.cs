@@ -51,6 +51,14 @@ public partial class User : IHaveIdProp<long>
     [Column("LAST_LOGIN_AT")]
     public DateTimeOffset? LastLoginAt { get; set; }
 
+    /// <summary>
+    /// Parol almashganda yoki hisob faolsizlantirilganda yangilanadi. Access token ichidagi qiymat bilan
+    /// mos kelmasa, token muddati tugamagan bo'lsa ham rad etiladi.
+    /// </summary>
+    [Column("SECURITY_STAMP")]
+    [StringLength(64)]
+    public string SecurityStamp { get; set; }
+
     [Column("CREATED_AT")]
     public DateTimeOffset CreatedAt { get; set; }
 

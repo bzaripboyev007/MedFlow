@@ -18,6 +18,11 @@ public static class RateLimitPolicies
 
     /// <summary>Anonim bron retsepti yuklash (fayl qayta tanlansa ham yetarli, lekin disk to'ldirilmasin).</summary>
     public const string PublicUpload = "public-upload";
+    /// <summary>Retsept fayli yuklash: foydalanuvchi bo'yicha (saqlash joyini to'ldirib yuborishning oldini oladi).</summary>
+    public const string FileUpload = "file-upload";
+
+    /// <summary>Anonim o'qish endpoint'lari (hamshiralar ro'yxati, kun ma'lumoti, narxlar): bazani so'rovlar bilan band qilmaslik.</summary>
+    public const string PublicRead = "public-read";
 
     public static IServiceCollection AddMedFlowRateLimiting(this IServiceCollection services)
     {
@@ -36,6 +41,14 @@ public static class RateLimitPolicies
             options.AddPolicy(PublicUpload, context => RateLimitPartition.GetFixedWindowLimiter(
                 ClientKey(context),
                 _ => new FixedWindowRateLimiterOptions { PermitLimit = 10, Window = TimeSpan.FromMinutes(10), QueueLimit = 0 }));
+            options.AddPolicy(FileUpload, context => RateLimitPartition.GetFixedWindowLimiter(
+                context.User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value ?? ClientKey(context),
+                _ => new FixedWindowRateLimiterOptions { PermitLimit = 20, Window = TimeSpan.FromHours(1), QueueLimit = 0 }));
+
+            // Bron formasi kun/hamshira almashganda bir nechta so'rov yuboradi - oddiy foydalanish uchun yetarli.
+            options.AddPolicy(PublicRead, context => RateLimitPartition.GetFixedWindowLimiter(
+                ClientKey(context),
+                _ => new FixedWindowRateLimiterOptions { PermitLimit = 120, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 }));
         });
     }
 

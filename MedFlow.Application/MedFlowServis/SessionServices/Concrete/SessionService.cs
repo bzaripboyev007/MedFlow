@@ -150,6 +150,14 @@ public class SessionService : StatusGenericHandler, ISessionService
             return null;
         }
 
+        // Hali vaqti kelmagan seansni "o'tkazib yuborilgan" deb bo'lmaydi: bu qolgan seanslarni surib,
+        // bemorga xabar yuborib yuborardi. Kelajakdagi seans uchun - ko'chirish yoki kursni to'xtatish.
+        if (session.ScheduledAt > ClinicClock.Now)
+        {
+            AddError($"Seans vaqti ({session.ScheduledAt:dd.MM.yyyy HH:mm}) hali kelmagan - uni 'o'tkazib yuborilgan' deb belgilab bo'lmaydi.");
+            return null;
+        }
+
         session.Status = SessionStatus.Missed;
         _uow.Sessions.Update(session);
 
@@ -200,6 +208,14 @@ public class SessionService : StatusGenericHandler, ISessionService
             return new List<MedicineIssueDto>();
         }
 
+        // Kurs yopilgan yoki to'lovi yozilgan bo'lsa, yangi dori hech qachon hisobga tushmay qolardi.
+        if (session.Course.Status is CourseStatus.Done or CourseStatus.Cancelled
+            || await _uow.Payments.Query().AnyAsync(p => p.CourseId == session.CourseId, ct))
+        {
+            AddError("Kurs yopilgan yoki uning to'lovi allaqachon yozilgan - endi dori biriktirib bo'lmaydi.");
+            return new List<MedicineIssueDto>();
+        }
+
         var patientId = session.Course.PatientId;
 
         // Allergiya: ogohlantirish + tasdiq (avtomatik taqiq emas - matnli moslik 100% ishonchli emas)
@@ -234,6 +250,7 @@ public class SessionService : StatusGenericHandler, ISessionService
 
         var remaining = quantity;
         var paidFromWallet = 0;   // dorixonadan shkafga olingan - xaridda to'lov yozilmagan, shu yerda hisoblanadi
+        var paidFromWalletAmount = 0m;
         var freeFromWallet = 0;   // bemor o'zi olib kelgan (External) - narxi 0
         foreach (var entry in walletEntries)
         {
@@ -241,7 +258,17 @@ public class SessionService : StatusGenericHandler, ISessionService
             var take = Math.Min(entry.RemainingQty, remaining);
             entry.RemainingQty -= take;
             remaining -= take;
-            if (entry.Source == WalletSource.Pharmacy) paidFromWallet += take; else freeFromWallet += take;
+            if (entry.Source == WalletSource.Pharmacy)
+            {
+                paidFromWallet += take;
+                // Xarid paytidagi narx (eski yozuvlarda bo'lmasa - joriy narx): oraliqda narx o'zgarsa hisob buzilmasin.
+                paidFromWalletAmount += (entry.UnitPrice ?? medicine.Price) * take;
+            }
+            else
+            {
+                freeFromWallet += take;
+            }
+
             _uow.WalletEntries.Update(entry);
         }
 
@@ -249,7 +276,7 @@ public class SessionService : StatusGenericHandler, ISessionService
 
         if (paidFromWallet > 0)
         {
-            results.Add(await AddWalletIssueAsync(session, patientId, medicine, paidFromWallet, medicine.Price * paidFromWallet, ct));
+            results.Add(await AddWalletIssueAsync(session, patientId, medicine, paidFromWallet, paidFromWalletAmount, ct));
         }
 
         if (freeFromWallet > 0)
@@ -349,28 +376,60 @@ public class SessionService : StatusGenericHandler, ISessionService
                            && (s.Status == SessionStatus.Pending || s.Status == SessionStatus.Arrived || s.Status == SessionStatus.InProgress), ct);
     }
 
-    private async Task RescheduleRemainingAsync(long courseId, int fromSeqNo, CancellationToken ct, string? reason = null)
+    /// <summary>
+    /// Qolgan seanslarni hamshira bo'sh bo'lgan eng yaqin kunga suradi. <paramref name="requireFree"/> = true
+    /// bo'lsa (bemor o'zi ko'chirganda) bo'sh kun topilmasa hech narsa o'zgarmaydi va false qaytadi.
+    /// Aks holda (seans o'tkazib yuborilgan - uni qaytarib bo'lmaydi) 1 kunga suriladi va adminga
+    /// "qo'lda qayta rejalashtiring" xabari ketadi.
+    /// </summary>
+    private async Task<bool> RescheduleRemainingAsync(long courseId, int fromSeqNo, CancellationToken ct, string? reason = null, bool requireFree = false)
     {
-        var remaining = await _uow.Sessions.Query()
-            .Where(s => s.CourseId == courseId && s.SeqNo > fromSeqNo && s.Status == SessionStatus.Pending)
-            .OrderBy(s => s.SeqNo)
-            .ToListAsync(ct);
+        List<Session> remaining = new();
+        int? freeShift = null;
+        var shiftDays = 0;
 
-        if (remaining.Count == 0) return;
-
-        // Seanslar bloki bilan suriladi (tartib buzilmasin). Ilgari doim 1 kunga surilardi va hamshira
-        // o'sha vaqtda boshqa seans/bronda band bo'lsa, unga bir vaqtda ikkita ish tushib qolardi.
-        var shiftDays = await FindFreeShiftDaysAsync(courseId, remaining, ct) ?? SchedulingConstants.RescheduleShiftDays;
-
-        foreach (var s in remaining)
+        // Bandlikni tekshirish va surish bitta jadval qulfi ostida: shu orada boshqa bron/kurs
+        // aynan o'sha vaqtni egallab qo'ya olmaydi.
+        var moved = await _uow.ExecuteInTransactionAsync(async () =>
         {
-            s.ScheduledAt = s.ScheduledAt.AddDays(shiftDays);
-            // Yangi vaqt uchun eslatma qaytadan yuborilsin
-            s.ReminderSentAt = null;
-            _uow.Sessions.Update(s);
+            await _uow.AcquireScheduleLockAsync(ct);
+
+            remaining = await _uow.Sessions.Query()
+                .Where(s => s.CourseId == courseId && s.SeqNo > fromSeqNo && s.Status == SessionStatus.Pending)
+                .OrderBy(s => s.SeqNo)
+                .ToListAsync(ct);
+            if (remaining.Count == 0) return false;
+
+            // Seanslar bloki bilan suriladi (tartib buzilmasin).
+            freeShift = await FindFreeShiftDaysAsync(courseId, remaining, ct);
+            if (freeShift is null && requireFree) return false;
+
+            shiftDays = freeShift ?? SchedulingConstants.RescheduleShiftDays;
+            foreach (var s in remaining)
+            {
+                s.ScheduledAt = s.ScheduledAt.AddDays(shiftDays);
+                // Yangi vaqt uchun eslatma qaytadan yuborilsin
+                s.ReminderSentAt = null;
+                _uow.Sessions.Update(s);
+            }
+
+            await _uow.SaveChangesAsync(ct);
+            return true;
+        }, ct);
+
+        if (!moved)
+        {
+            return remaining.Count == 0;
         }
 
-        await _uow.SaveChangesAsync(ct);
+        if (freeShift is null)
+        {
+            // Ilgari bu holat jim o'tib ketardi va hamshiraga bir vaqtda ikkita ish tushardi.
+            await _notifications.NotifyAdminsAsync(
+                $"⚠️ Kurs #{courseId}: {MaxRescheduleShiftDays} kun ichida hamshira bo'sh vaqti topilmadi. " +
+                $"Qolgan {remaining.Count} ta seans {shiftDays} kunga surildi, lekin boshqa ish bilan ustma-ust tushishi mumkin - " +
+                "qo'lda qayta rejalashtiring.", ct);
+        }
 
         var course = await _uow.Courses.GetByIdAsync(courseId, ct);
         if (course is not null)
@@ -384,6 +443,8 @@ public class SessionService : StatusGenericHandler, ISessionService
                 await _notifications.NotifyNurseAsync(nurseId, $"📅 Kurs #{courseId}: {text}", ct);
             }
         }
+
+        return true;
     }
 
     /// <summary>
@@ -421,7 +482,7 @@ public class SessionService : StatusGenericHandler, ISessionService
         return null;
     }
 
-    public async Task<SessionDto?> PostponeAsync(long sessionId, CancellationToken ct = default)
+    public async Task<SessionDto?> PostponeAsync(long sessionId, bool byStaff = false, CancellationToken ct = default)
     {
         var session = await LoadSessionAsync(sessionId, ct);
         if (session is null)
@@ -448,12 +509,35 @@ public class SessionService : StatusGenericHandler, ISessionService
             return null;
         }
 
-        // Shu seans va undan keyingilari bir blok bo'lib hamshira bo'sh bo'lgan eng yaqin kunga suriladi;
-        // bemor va hamshiraga xabar RescheduleRemainingAsync ichida yuboriladi.
-        var oldAt = session.ScheduledAt;
-        await RescheduleRemainingAsync(session.CourseId, session.SeqNo - 1, ct,
-            reason: $"🔁 {oldAt:dd.MM HH:mm} dagi seans bemor iltimosi bilan ko'chirildi.");
+        // Cheksiz ko'chirish kursni hech qachon tugamaydigan qilib qo'yardi.
+        if (!byStaff && session.Course.PostponeCount >= SchedulingConstants.MaxPatientPostponesPerCourse)
+        {
+            AddError($"Bu kurs seanslarini o'zingiz {SchedulingConstants.MaxPatientPostponesPerCourse} marta ko'chirgansiz. " +
+                     "Yana ko'chirish uchun klinikaga qo'ng'iroq qiling.");
+            return null;
+        }
 
+        // Shu seans va undan keyingilari bir blok bo'lib hamshira bo'sh bo'lgan eng yaqin kunga suriladi;
+        // bemor va hamshiraga xabar RescheduleRemainingAsync ichida yuboriladi. Bo'sh kun topilmasa -
+        // hech narsa o'zgarmaydi (hamshiraga ikki ish bir vaqtga tushmasin).
+        var oldAt = session.ScheduledAt;
+        var moved = await RescheduleRemainingAsync(session.CourseId, session.SeqNo - 1, ct,
+            reason: $"🔁 {oldAt:dd.MM HH:mm} dagi seans bemor iltimosi bilan ko'chirildi.", requireFree: true);
+        if (!moved)
+        {
+            AddError($"Yaqin {MaxRescheduleShiftDays} kun ichida hamshiraning bo'sh vaqti topilmadi. Klinikaga qo'ng'iroq qiling.");
+            return null;
+        }
+
+        var course = byStaff ? null : await _uow.Courses.GetByIdAsync(session.CourseId, ct);
+        if (course is not null)
+        {
+            course.PostponeCount++;
+            _uow.Courses.Update(course);
+            await _uow.SaveChangesAsync(ct);
+        }
+
+        session = (await LoadSessionAsync(sessionId, ct))!;
         return EntityProjection<Session, SessionDto>.Map(session);
     }
 
@@ -475,7 +559,7 @@ public class SessionService : StatusGenericHandler, ISessionService
             return "Seans topilmadi.";
         }
 
-        var result = await PostponeAsync(sessionId, ct);
+        var result = await PostponeAsync(sessionId, byStaff: false, ct);
         if (result is null || !IsValid)
         {
             return "❌ " + (Errors.Select(e => e.ErrorResult.ErrorMessage).FirstOrDefault() ?? "Ko'chirib bo'lmadi.");
@@ -533,12 +617,11 @@ public class SessionService : StatusGenericHandler, ISessionService
             })
             .ToListAsync(ct);
 
-        // Bronlarda bemor kartasi bog'lanmagan - allergiyani telefon/ism bo'yicha topamiz
-        var bookingAllergies = new Dictionary<long, string?>();
-        foreach (var b in bookings)
-        {
-            bookingAllergies[b.Id] = await BookingAllergyLookup.FindAsync(_uow, b.Phone, b.FullName, ct);
-        }
+        // Bronlarda bemor kartasi bog'lanmagan - allergiyani telefon/ism bo'yicha topamiz (hammasi bitta so'rovda)
+        var allergyByKey = await BookingAllergyLookup.FindManyAsync(_uow, bookings.Select(b => ((string?)b.Phone, (string?)b.FullName)), ct);
+        var bookingAllergies = bookings.ToDictionary(
+            b => b.Id,
+            b => allergyByKey.GetValueOrDefault(BookingAllergyLookup.Key(b.Phone, b.FullName)));
 
         var items = sessions
             .Select(s => new NurseDayItemDto

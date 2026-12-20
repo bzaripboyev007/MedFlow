@@ -19,5 +19,7 @@ public class SessionConfiguration : IEntityTypeConfiguration<Session>
             .OnDelete(DeleteBehavior.Restrict);
 
         builder.HasIndex(s => new { s.NurseId, s.ScheduledAt });
+        // Har 15 daqiqada "Missed" tekshiruvi va eslatmalar: holat + vaqt bo'yicha
+        builder.HasIndex(s => new { s.Status, s.ScheduledAt });
     }
 }

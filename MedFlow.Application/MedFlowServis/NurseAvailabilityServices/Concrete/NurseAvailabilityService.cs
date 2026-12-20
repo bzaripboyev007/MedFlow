@@ -42,7 +42,17 @@ public class NurseAvailabilityService : INurseAvailabilityService
             return false;
         }
 
-        var busy = await GetBusySlotsInternalAsync(nurseId, ct, excludeCourseId: excludeCourseId, excludeBookingId: excludeBookingId);
+        if (timeList.Count == 0)
+        {
+            return true;
+        }
+
+        // Faqat tekshirilayotgan vaqtlar atrofidagi band vaqtlar yuklanadi (+-1 kun - yo'l buferi uchun).
+        // Ilgari hamshiraning barcha kelajakdagi seans va bronlari yuklanardi.
+        var rangeFrom = timeList.Min().AddDays(-1);
+        var rangeTo = timeList.Max().AddDays(1);
+        var busy = await GetBusySlotsInternalAsync(nurseId, ct, excludeCourseId: excludeCourseId, excludeBookingId: excludeBookingId,
+            rangeFrom: rangeFrom, rangeTo: rangeTo);
         var newLength = SlotLength(newIsHome);
 
         foreach (var time in timeList)
@@ -87,8 +97,8 @@ public class NurseAvailabilityService : INurseAvailabilityService
             var leave = leaves.FirstOrDefault(l => date >= l.FromDate.Date && date <= l.ToDate.Date);
             if (leave is not null)
             {
-                var reason = string.IsNullOrWhiteSpace(leave.Reason) ? "ta'til" : leave.Reason.Trim();
-                return $"Hamshira {date:dd.MM.yyyy} kuni ishlamaydi ({reason}: {leave.FromDate:dd.MM} - {leave.ToDate:dd.MM}).";
+                // Ta'til sababi (masalan, kasallik) - shaxsiy ma'lumot: bu xabar anonim bron formasida ham chiqadi.
+                return $"Hamshira {date:dd.MM.yyyy} kuni ishlamaydi (ta'til: {leave.FromDate:dd.MM} - {leave.ToDate:dd.MM}).";
             }
 
             // Jadval umuman belgilanmagan bo'lsa - cheklov yo'q (eski hamshiralar uchun moslik)
@@ -182,7 +192,9 @@ public class NurseAvailabilityService : INurseAvailabilityService
         DateTimeOffset? dayStart = null,
         DateTimeOffset? dayEnd = null,
         long? excludeCourseId = null,
-        long? excludeBookingId = null)
+        long? excludeBookingId = null,
+        DateTimeOffset? rangeFrom = null,
+        DateTimeOffset? rangeTo = null)
     {
         var sessionsQuery = _uow.Sessions.Query()
             .Where(s => s.NurseId == nurseId
@@ -199,6 +211,15 @@ public class NurseAvailabilityService : INurseAvailabilityService
         if (excludeBookingId is { } excludedBooking)
         {
             bookingsQuery = bookingsQuery.Where(b => b.Id != excludedBooking);
+        }
+
+        if (rangeFrom is { } rf && rangeTo is { } rt)
+        {
+            sessionsQuery = sessionsQuery.Where(s => s.ScheduledAt >= rf && s.ScheduledAt <= rt);
+            // "yyyy-MM-dd" satrlar leksikografik tartibda sanaga mos keladi
+            var fromDay = rf.Date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+            var toDay = rt.Date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+            bookingsQuery = bookingsQuery.Where(b => string.Compare(b.BookingDate, fromDay) >= 0 && string.Compare(b.BookingDate, toDay) <= 0);
         }
 
         if (dayStart is { } from && dayEnd is { } to)

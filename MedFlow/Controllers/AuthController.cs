@@ -1,3 +1,5 @@
+using System.Security.Cryptography;
+using System.Text;
 using MedFlow.Application.MedFlowServis.AuthServices;
 using MedFlow.Application.MedFlowServis.AuthServices.Concrete;
 using MedFlow.Application.MedFlowServis.OtpServices;
@@ -15,10 +17,14 @@ namespace MedFlow.Controllers;
 public class AuthController : ApiControllerBase
 {
     private readonly IAuthService _auth;
+    private readonly IConfiguration _configuration;
+    private readonly LoginThrottle _loginThrottle;
 
-    public AuthController(IAuthService auth)
+    public AuthController(IAuthService auth, IConfiguration configuration, LoginThrottle loginThrottle)
     {
         _auth = auth;
+        _configuration = configuration;
+        _loginThrottle = loginThrottle;
     }
 
     [HttpPost]
@@ -31,14 +37,32 @@ public class AuthController : ApiControllerBase
     [HttpPost]
     public async Task<ActionResult<AuthResultDto>> RegisterAdmin([FromBody] RegisterAdminRequest request, CancellationToken ct)
     {
-        var result = await _auth.RegisterAdminAsync(request, User.Identity?.IsAuthenticated == true && User.IsInRole("Admin"), ct);
+        var callerIsAdmin = User.Identity?.IsAuthenticated == true && User.IsInRole("Admin");
+        var result = await _auth.RegisterAdminAsync(request, callerIsAdmin, IsSetupKeyValid(request.SetupKey), ct);
         return FromStatus(result, _auth);
     }
 
     [HttpPost]
     public async Task<ActionResult<AuthResultDto>> Login([FromBody] LoginRequest request, CancellationToken ct)
     {
+        // Bitta IP + raqam juftligi bo'yicha qisqa blok: begona odam boshqa IP dagi egasini bloklay olmaydi.
+        var throttleKey = LoginThrottle.Key(request.PhoneNumber, HttpContext.Connection.RemoteIpAddress?.ToString());
+        if (_loginThrottle.IsBlocked(throttleKey, out var minutesLeft))
+        {
+            return StatusCode(StatusCodes.Status429TooManyRequests,
+                new { error = $"Juda ko'p noto'g'ri urinish. {minutesLeft} daqiqadan keyin qayta urinib ko'ring." });
+        }
+
         var result = await _auth.LoginAsync(request, ct);
+        if (_auth.IsValid)
+        {
+            _loginThrottle.Reset(throttleKey);
+        }
+        else
+        {
+            _loginThrottle.RegisterFailure(throttleKey);
+        }
+
         return FromStatus(result, _auth);
     }
 
@@ -64,9 +88,27 @@ public class AuthController : ApiControllerBase
     }
 
     [HttpPost]
+    public async Task<IActionResult> Logout([FromBody] RefreshRequest request, CancellationToken ct)
+    {
+        await _auth.LogoutAsync(request.RefreshToken, ct);
+        return NoContent();
+    }
+
+    [HttpPost]
     public async Task<ActionResult<AuthResultDto>> ResetPassword([FromBody] ResetPasswordRequest request, CancellationToken ct)
     {
         var result = await _auth.ResetPasswordAsync(request, ct);
         return FromStatus(result, _auth);
+    }
+
+    private bool IsSetupKeyValid(string? provided)
+    {
+        var expected = _configuration["Auth:AdminSetupKey"];
+        if (string.IsNullOrWhiteSpace(expected) || string.IsNullOrEmpty(provided))
+        {
+            return false;
+        }
+
+        return CryptographicOperations.FixedTimeEquals(Encoding.UTF8.GetBytes(expected), Encoding.UTF8.GetBytes(provided));
     }
 }

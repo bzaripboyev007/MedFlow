@@ -39,8 +39,15 @@ public class AuthService : StatusGenericHandler, IAuthService
             return null;
         }
 
-        var verifiedViaTelegram = await _otpService.IsRecentlyVerifiedAsync(phoneNumber, ct);
-        if (!verifiedViaTelegram)
+        if (BirthDateRules.Validate(request.BirthDate) is { } birthError)
+        {
+            AddError(birthError);
+            return null;
+        }
+
+        // Tasdiq raqamga emas, kodni kiritgan mijozga bog'langan: VerifyOtp bergan token talab qilinadi.
+        var verificationId = await _otpService.ValidateVerificationAsync(request.VerificationToken, phoneNumber, ct);
+        if (verificationId is null)
         {
             AddError("Iltimos, avval telefon raqamingizni Telegram-kod orqali tasdiqlang.");
             return null;
@@ -67,28 +74,51 @@ public class AuthService : StatusGenericHandler, IAuthService
             }
         }
 
-        if (request.ParentId is { } parentId && await _uow.Patients.GetByIdAsync(parentId, ct) is null)
-        {
-            AddError($"{nameof(Patient)} (Id={parentId}) topilmadi.");
-            return null;
-        }
+        // ParentId bu yerda qabul qilinmaydi: aks holda istalgan odam o'zini begona oilaga "farzand" qilib
+        // qo'sha olardi. Farzand profilini faqat xodim (Patients/Create) yoki tizimga kirgan ota-ona qo'shadi.
 
-        var patient = new Patient
+        // Xodim bemorni oldin kiritgan bo'lsa (shu raqam + shu ism, hali login hisobi yo'q) - yangi karta
+        // ochilmaydi, o'sha kartaga ulanadi. Aks holda tarix (kurs, retsept, allergiya) ikki kartaga bo'linardi.
+        // Raqam egaligi Telegram-kod bilan tasdiqlangan, shuning uchun kartani ulash xavfsiz.
+        var fullName = request.FullName.Trim();
+        var sameNumberCards = await _uow.Patients.Query()
+            .Where(p => p.ParentId == null && p.Phone != null && phoneForms.Contains(p.Phone)
+                        && !_uow.Users.Query().Any(u => u.LinkedPatientId == p.Id))
+            .ToListAsync(ct);
+        var existingCard = sameNumberCards.FirstOrDefault(p => string.Equals(p.FullName?.Trim(), fullName, StringComparison.OrdinalIgnoreCase));
+
+        var patient = existingCard ?? new Patient
         {
             FullName = request.FullName,
             BirthDate = request.BirthDate,
             Phone = phoneNumber,
-            ParentId = request.ParentId,
+            ParentId = null,
             IsChild = request.IsChild,
             Allergies = request.Allergies,
             CreatedAt = DateTimeOffset.UtcNow
         };
 
+        if (existingCard is not null && string.IsNullOrWhiteSpace(existingCard.Allergies) && !string.IsNullOrWhiteSpace(request.Allergies))
+        {
+            existingCard.Allergies = request.Allergies;
+            _uow.Patients.Update(existingCard);
+        }
+
         // Patient va User bitta tranzaksiyada yaratiladi: oraliqda xatolik bo'lsa
         // "orphan" Patient qolib ketmaydi.
-        var user = await _uow.ExecuteInTransactionAsync(async () =>
+        var user = await _uow.ExecuteInTransactionAsync<User?>(async () =>
         {
-            await _uow.Patients.AddAsync(patient, ct);
+            // Tasdiq atomik sarflanadi: bitta token bilan parallel ikki so'rovdan faqat bittasi o'tadi.
+            if (!await _otpService.ConsumeVerificationAsync(verificationId.Value, ct))
+            {
+                return null;
+            }
+
+            if (existingCard is null)
+            {
+                await _uow.Patients.AddAsync(patient, ct);
+            }
+
             await _uow.SaveChangesAsync(ct);
 
             if (existingUser is not null)
@@ -98,7 +128,6 @@ public class AuthService : StatusGenericHandler, IAuthService
                 _uow.Users.Update(existingUser);
                 await _uow.SaveChangesAsync(ct);
 
-                await _otpService.ConsumeVerificationAsync(phoneNumber, ct);
                 return existingUser;
             }
 
@@ -109,27 +138,36 @@ public class AuthService : StatusGenericHandler, IAuthService
                 PhoneNumber = phoneNumber,
                 PasswordHash = _passwordHasher.Hash(request.Password),
                 LinkedPatientId = patient.Id,
+                SecurityStamp = UserPasswordReset.NewSecurityStamp(),
                 CreatedAt = DateTimeOffset.UtcNow
             };
             await _uow.Users.AddAsync(newUser, ct);
             await _uow.SaveChangesAsync(ct);
 
-            // Tasdiqlash bir martalik: shu OTP bilan keyin parolni tiklab bo'lmasin.
-            await _otpService.ConsumeVerificationAsync(phoneNumber, ct);
-
             return newUser;
         }, ct);
+
+        if (user is null)
+        {
+            AddError("Tasdiqlash allaqachon ishlatilgan. Iltimos, yangi kod so'rang.");
+            return null;
+        }
 
         return await IssueTokensAsync(user, ct);
     }
 
-    public async Task<AuthResultDto?> RegisterAdminAsync(RegisterAdminRequest request, bool callerIsAdmin, CancellationToken ct = default)
+    public async Task<AuthResultDto?> RegisterAdminAsync(RegisterAdminRequest request, bool callerIsAdmin, bool setupKeyValid, CancellationToken ct = default)
     {
-        var anyAdminExists = await _uow.Users.Query().AnyAsync(u => u.Role == UserRole.Admin, ct);
-        if (anyAdminExists && !callerIsAdmin)
+        if (!callerIsAdmin)
         {
-            AddError("Admin akkount yaratish uchun mavjud Admin sifatida tizimga kirgan bo'lishingiz shart.");
-            return null;
+            // Birinchi adminni anonim yaratish faqat serverda "Auth:AdminSetupKey" sozlangan va to'g'ri
+            // kiritilgan bo'lsa mumkin. Aks holda yangi serverga deploy paytida har kim admin bo'lib olardi.
+            var anyAdminExists = await _uow.Users.Query().AnyAsync(u => u.Role == UserRole.Admin, ct);
+            if (anyAdminExists || !setupKeyValid)
+            {
+                AddError("Admin akkount yaratish uchun mavjud Admin sifatida tizimga kirgan bo'lishingiz shart.");
+                return null;
+            }
         }
 
         var phoneNumber = PhoneNumberNormalizer.Normalize(request.PhoneNumber);
@@ -153,6 +191,7 @@ public class AuthService : StatusGenericHandler, IAuthService
             FullName = request.FullName,
             PhoneNumber = phoneNumber,
             PasswordHash = _passwordHasher.Hash(request.Password),
+            SecurityStamp = UserPasswordReset.NewSecurityStamp(),
             CreatedAt = DateTimeOffset.UtcNow
         };
         await _uow.Users.AddAsync(user, ct);
@@ -160,6 +199,11 @@ public class AuthService : StatusGenericHandler, IAuthService
 
         return await IssueTokensAsync(user, ct);
     }
+
+    private static string? _dummyHash;
+
+    /// <summary>Mavjud bo'lmagan foydalanuvchi uchun solishtiriladigan soxta BCrypt xeshi (bir marta hisoblanadi).</summary>
+    private string DummyHash() => _dummyHash ??= _passwordHasher.Hash(Guid.NewGuid().ToString("N"));
 
     public async Task<AuthResultDto?> LoginAsync(LoginRequest request, CancellationToken ct = default)
     {
@@ -169,12 +213,24 @@ public class AuthService : StatusGenericHandler, IAuthService
         var user = await _uow.Users.Query().FirstOrDefaultAsync(u => phoneForms.Contains(u.PhoneNumber), ct);
         if (user is null)
         {
+            // Javob vaqti foydalanuvchi bor-yo'qligini oshkor qilmasin: BCrypt tekshiruvi baribir bajariladi.
+            _passwordHasher.Verify(request.Password ?? string.Empty, DummyHash());
             AddError("Login yoki parol xato.");
             return null;
         }
 
+        var passwordOk = _passwordHasher.Verify(request.Password ?? string.Empty, user.PasswordHash);
+
         if (user.LockedUntil is { } lockedUntil && lockedUntil > DateTimeOffset.UtcNow)
         {
+            // Blok haqida faqat parolni to'g'ri kiritgan (haqiqiy egasi) biladi. Parolni bilmagan odamga
+            // umumiy xato - shu bilan raqam ro'yxatdan o'tganini bilib bo'lmaydi.
+            if (!passwordOk)
+            {
+                AddError("Login yoki parol xato.");
+                return null;
+            }
+
             // Soat emas, qolgan daqiqa ko'rsatiladi: LockedUntil UTC'da saqlanadi va
             // foydalanuvchiga mahalliy vaqtdan 5 soat farqli soat chiqib qolardi.
             var minutesLeft = (int)Math.Ceiling((lockedUntil - DateTimeOffset.UtcNow).TotalMinutes);
@@ -182,17 +238,19 @@ public class AuthService : StatusGenericHandler, IAuthService
             return null;
         }
 
-        if (!_passwordHasher.Verify(request.Password, user.PasswordHash))
+        if (!passwordOk)
         {
-            user.FailedLoginCount += 1;
-            if (user.FailedLoginCount >= AuthConstants.MaxFailedLoginAttempts)
-            {
-                user.LockedUntil = DateTimeOffset.UtcNow.AddMinutes(AuthConstants.LockoutMinutes);
-                user.FailedLoginCount = 0;
-            }
-
-            _uow.Users.Update(user);
-            await _uow.SaveChangesAsync(ct);
+            // Hisoblagich bazaning o'zida oshiriladi (UPDATE ... SET n = n + 1): parallel urinishlar
+            // bir-birining natijasini yozib yubormaydi va har bir xato urinish sanaladi.
+            var userId = user.Id;
+            await _uow.Users.Query()
+                .Where(u => u.Id == userId)
+                .ExecuteUpdateAsync(s => s.SetProperty(u => u.FailedLoginCount, u => u.FailedLoginCount + 1), ct);
+            await _uow.Users.Query()
+                .Where(u => u.Id == userId && u.FailedLoginCount >= AuthConstants.MaxFailedLoginAttempts)
+                .ExecuteUpdateAsync(s => s
+                    .SetProperty(u => u.LockedUntil, DateTimeOffset.UtcNow.AddMinutes(AuthConstants.LockoutMinutes))
+                    .SetProperty(u => u.FailedLoginCount, 0), ct);
 
             AddError("Login yoki parol xato.");
             return null;
@@ -207,6 +265,7 @@ public class AuthService : StatusGenericHandler, IAuthService
         user.FailedLoginCount = 0;
         user.LockedUntil = null;
         user.LastLoginAt = DateTimeOffset.UtcNow;
+        user.SecurityStamp ??= UserPasswordReset.NewSecurityStamp();
         _uow.Users.Update(user);
         await _uow.SaveChangesAsync(ct);
 
@@ -220,14 +279,41 @@ public class AuthService : StatusGenericHandler, IAuthService
         var existing = await _uow.RefreshTokens.Query()
             .FirstOrDefaultAsync(r => r.TokenHash == tokenHash, ct);
 
-        if (existing is null || existing.RevokedAt is not null || existing.ExpiresAt <= DateTimeOffset.UtcNow)
+        if (existing is null || existing.ExpiresAt <= DateTimeOffset.UtcNow)
         {
             AddError("Refresh token yaroqsiz yoki muddati o'tgan.");
             return null;
         }
 
-        existing.RevokedAt = DateTimeOffset.UtcNow;
-        _uow.RefreshTokens.Update(existing);
+        if (existing.RevokedAt is not null)
+        {
+            // Allaqachon almashtirilgan token qayta kelgan: u o'g'irlangan bo'lishi mumkin. Xavfsizlik uchun
+            // foydalanuvchining barcha sessiyalari yopiladi (refresh token reuse detection).
+            // Bir necha brauzer oynasi bir vaqtda yangilaganda eski token bir lahza kechikib kelishi tabiiy -
+            // shuning uchun yaqinda (30 soniya ichida) almashtirilgan token uchun sessiyalar yopilmaydi.
+            var owner = existing.RevokedAt < DateTimeOffset.UtcNow.AddSeconds(-30)
+                ? await _uow.Users.GetByIdAsync(existing.UserId, ct)
+                : null;
+            if (owner is not null)
+            {
+                await UserPasswordReset.RevokeAllSessionsAsync(_uow, owner, ct);
+                await _uow.SaveChangesAsync(ct);
+            }
+
+            AddError("Refresh token yaroqsiz yoki muddati o'tgan.");
+            return null;
+        }
+
+        // Atomik almashtirish: bitta token bilan parallel ikki refresh'dan faqat bittasi o'tadi.
+        var revokedAt = DateTimeOffset.UtcNow;
+        var rotated = await _uow.RefreshTokens.Query()
+            .Where(r => r.Id == existing.Id && r.RevokedAt == null)
+            .ExecuteUpdateAsync(u => u.SetProperty(r => r.RevokedAt, (DateTimeOffset?)revokedAt), ct);
+        if (rotated == 0)
+        {
+            AddError("Refresh token yaroqsiz yoki muddati o'tgan.");
+            return null;
+        }
 
         var user = await _uow.Users.GetByIdAsync(existing.UserId, ct);
         if (user is null)
@@ -261,14 +347,14 @@ public class AuthService : StatusGenericHandler, IAuthService
 
     public async Task<OtpResultDto?> VerifyOtpAsync(VerifyOtpRequest request, CancellationToken ct = default)
     {
-        var ok = await _otpService.VerifyOtpAsync(request, ct);
-        if (!ok)
+        var token = await _otpService.VerifyOtpAsync(request, ct);
+        if (token is null)
         {
             CopyErrorsFrom(_otpService);
             return null;
         }
 
-        return new OtpResultDto { Success = true };
+        return new OtpResultDto { Success = true, VerificationToken = token };
     }
 
     public async Task<AuthResultDto?> ResetPasswordAsync(ResetPasswordRequest request, CancellationToken ct = default)
@@ -276,8 +362,9 @@ public class AuthService : StatusGenericHandler, IAuthService
         var phoneNumber = PhoneNumberNormalizer.Normalize(request.PhoneNumber);
         var phoneForms = PhoneNumberNormalizer.StorageForms(request.PhoneNumber);
 
-        var verifiedViaTelegram = await _otpService.IsRecentlyVerifiedAsync(phoneNumber, ct);
-        if (!verifiedViaTelegram)
+        // Faqat kodni o'zi tasdiqlagan mijoz (VerifyOtp bergan token egasi) parolni tiklay oladi.
+        var verificationId = await _otpService.ValidateVerificationAsync(request.VerificationToken, phoneNumber, ct);
+        if (verificationId is null)
         {
             AddError("Iltimos, avval telefon raqamingizni Telegram-kod orqali tasdiqlang.");
             return null;
@@ -290,28 +377,40 @@ public class AuthService : StatusGenericHandler, IAuthService
             return null;
         }
 
-        user.PasswordHash = _passwordHasher.Hash(request.NewPassword);
-        user.FailedLoginCount = 0;
-        user.LockedUntil = null;
-        _uow.Users.Update(user);
-
-        // Parol o'zgargach eski seanslar (refresh tokenlar) yaroqsiz bo'ladi - aks holda
-        // parolni bilib olgan odam tiklashdan keyin ham tizimda qolaverardi.
-        var activeTokens = await _uow.RefreshTokens.Query()
-            .Where(r => r.UserId == user.Id && r.RevokedAt == null)
-            .ToListAsync(ct);
-        foreach (var token in activeTokens)
+        var done = await _uow.ExecuteInTransactionAsync(async () =>
         {
-            token.RevokedAt = DateTimeOffset.UtcNow;
-            _uow.RefreshTokens.Update(token);
+            if (!await _otpService.ConsumeVerificationAsync(verificationId.Value, ct))
+            {
+                return false;
+            }
+
+            // Parol almashadi, eski sessiyalar (refresh va access tokenlar) yopiladi, blok olinadi.
+            await UserPasswordReset.ApplyAsync(_uow, _passwordHasher, user, request.NewPassword, ct);
+            await _uow.SaveChangesAsync(ct);
+            return true;
+        }, ct);
+
+        if (!done)
+        {
+            AddError("Tasdiqlash allaqachon ishlatilgan. Iltimos, yangi kod so'rang.");
+            return null;
         }
 
-        await _uow.SaveChangesAsync(ct);
-
-        // Tasdiqlash bir martalik: shu OTP bilan parolni yana tiklab bo'lmasin.
-        await _otpService.ConsumeVerificationAsync(phoneNumber, ct);
-
         return await IssueTokensAsync(user, ct);
+    }
+
+    public async Task<bool> LogoutAsync(string? refreshToken, CancellationToken ct = default)
+    {
+        if (string.IsNullOrWhiteSpace(refreshToken))
+        {
+            return true;
+        }
+
+        var tokenHash = _jwtTokenService.HashToken(refreshToken);
+        await _uow.RefreshTokens.Query()
+            .Where(r => r.TokenHash == tokenHash && r.RevokedAt == null)
+            .ExecuteUpdateAsync(u => u.SetProperty(r => r.RevokedAt, (DateTimeOffset?)DateTimeOffset.UtcNow), ct);
+        return true;
     }
 
     /// <summary>Ishdan bo'shatilgan (faolsizlantirilgan) hamshira tizimga kira olmaydi.</summary>

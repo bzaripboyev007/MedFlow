@@ -24,6 +24,7 @@ public class BookingMedicineConfiguration : IEntityTypeConfiguration<BookingMedi
             .OnDelete(DeleteBehavior.Restrict);
 
         builder.HasIndex(x => x.BookingId);
+        builder.HasIndex(x => x.IssuedAt);
 
         builder.ToTable(t => t.HasCheckConstraint("ck_booking_medicines_qty_pos", "\"QUANTITY\" > 0"));
     }

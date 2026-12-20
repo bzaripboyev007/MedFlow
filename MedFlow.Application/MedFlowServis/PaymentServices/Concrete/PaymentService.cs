@@ -24,6 +24,12 @@ public class PaymentService : StatusGenericHandler, IPaymentService
 
     public async Task<PaymentDto?> CreateForCourseAsync(long courseId, PaymentMethod method, CancellationToken ct = default)
     {
+        if (!Enum.IsDefined(method))
+        {
+            AddError("To'lov usuli noto'g'ri.");
+            return null;
+        }
+
         var course = await _uow.Courses.Query()
             .Include(c => c.ServiceType)
             .FirstOrDefaultAsync(c => c.Id == courseId, ct);
@@ -43,18 +49,18 @@ public class PaymentService : StatusGenericHandler, IPaymentService
             return null;
         }
 
-        var alreadyPaid = await _uow.Payments.Query().AnyAsync(p => p.CourseId == courseId, ct);
-        if (alreadyPaid)
+        // Faqat haqiqatda bajarilgan seanslar uchun haq olinadi ('Missed' seanslar hisobga kirmaydi).
+        // Narx kurs ochilgan paytdagi (snapshot); eski kurslarda u yo'q - joriy narx olinadi.
+        var serviceAmount = (course.PricePerSession ?? course.ServiceType.PricePerSession) * course.CompletedSessions;
+
+        // Bemor shkafida dorixonadan olingan dori qolgan bo'lsa, u na omborda, na to'lovda bo'lib
+        // "yo'qolib" qolardi. Boshqa ochiq kursi bo'lmasa - avval qoldiq hal qilinishi shart.
+        if (await _uow.Payments.Query().AnyAsync(p => p.CourseId == courseId, ct))
         {
             AddError("Bu kurs uchun to'lov allaqachon yaratilgan.");
             return null;
         }
 
-        // Faqat haqiqatda bajarilgan seanslar uchun haq olinadi ('Missed' seanslar hisobga kirmaydi).
-        var serviceAmount = course.ServiceType.PricePerSession * course.CompletedSessions;
-
-        // Bemor shkafida dorixonadan olingan dori qolgan bo'lsa, u na omborda, na to'lovda bo'lib
-        // "yo'qolib" qolardi. Boshqa ochiq kursi bo'lmasa - avval qoldiq hal qilinishi shart.
         var hasOtherOpenCourse = await _uow.Courses.Query()
             .AnyAsync(c => c.PatientId == course.PatientId
                            && c.Id != courseId
@@ -81,7 +87,11 @@ public class PaymentService : StatusGenericHandler, IPaymentService
 
         var medicineAmount = issuedAmount + leftoverAmount;
 
-        var transportAmount = course.LocationType == LocationType.Home ? _pricing.HomeVisitFee : 0m;
+        // Transport haqi faqat hamshira haqiqatda uyga borgan (kamida bitta seans bajarilgan) bo'lsa.
+        // Kurs uchun bir marta (bron esa har tashrif uchun) - bu klinika qoidasi; o'zgartirish kerak bo'lsa shu yerda.
+        var transportAmount = course.LocationType == LocationType.Home && course.CompletedSessions > 0
+            ? course.HomeVisitFee ?? _pricing.HomeVisitFee
+            : 0m;
 
         var payment = new Payment
         {
@@ -95,8 +105,26 @@ public class PaymentService : StatusGenericHandler, IPaymentService
             PaidAt = DateTimeOffset.UtcNow
         };
 
-        await _uow.Payments.AddAsync(payment, ct);
-        await _uow.SaveChangesAsync(ct);
+        // "Allaqachon to'langanmi" tekshiruvi va yozish bitta qulf ostida: ikki marta bosilganda ikkinchisi
+        // unikal indeksga urilib "Kutilmagan xatolik" (500) bermasin, tushunarli xabar olsin.
+        var created = await _uow.ExecuteInTransactionAsync(async () =>
+        {
+            await _uow.AcquireRecordLockAsync("course-payment", courseId, ct);
+            if (await _uow.Payments.Query().AnyAsync(p => p.CourseId == courseId, ct))
+            {
+                return false;
+            }
+
+            await _uow.Payments.AddAsync(payment, ct);
+            await _uow.SaveChangesAsync(ct);
+            return true;
+        }, ct);
+
+        if (!created)
+        {
+            AddError("Bu kurs uchun to'lov allaqachon yaratilgan.");
+            return null;
+        }
 
         await _notifications.NotifyPatientAsync(course.PatientId,
             $"🧾 To'lov cheki (kurs #{course.Id})\n" +

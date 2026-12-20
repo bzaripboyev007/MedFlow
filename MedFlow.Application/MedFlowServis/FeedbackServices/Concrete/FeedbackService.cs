@@ -181,9 +181,18 @@ public class FeedbackService : StatusGenericHandler, IFeedbackService
         }
         catch (DbUpdateException)
         {
-            // Unique index: parallel ikkinchi baho (masalan, tugma ikki marta bosilgan)
             _uow.NurseFeedbacks.Remove(feedback);
-            return null;
+
+            // Faqat unique index (parallel ikkinchi baho, masalan tugma ikki marta bosilgan) "takror" deb
+            // qaytariladi. Boshqa xatolar (baza uzilishi va h.k.) yashirilmaydi - yuqoriga uzatiladi.
+            var duplicate = await _uow.NurseFeedbacks.Query().AnyAsync(f =>
+                (bookingId != null && f.BookingId == bookingId) || (courseId != null && f.CourseId == courseId), ct);
+            if (duplicate)
+            {
+                return null;
+            }
+
+            throw;
         }
 
         await RecalculateRatingAsync(nurseId, ct);

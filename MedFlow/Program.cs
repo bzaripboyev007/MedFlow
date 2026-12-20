@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using System.Net;
+using System.Security.Claims;
 using System.Text;
 using System.Text.Json.Serialization;
 using MedFlow.Application;
@@ -8,12 +9,16 @@ using MedFlow.Application.Common.Permissions;
 using MedFlow.Auth;
 using MedFlow.BackgroundServices;
 using MedFlow.DataLayer.Repository;
+using MedFlow.DataLayer.Repository.Persistence;
+using MedFlow.Domain.Entities;
+using MedFlow.Infrastructure.Auth;
 using MedFlow.Infrastructure;
 using MedFlow.Middleware;
 using MedFlow.Serialization;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.HttpOverrides;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi.Models;
 using Minio;
@@ -100,6 +105,7 @@ builder.Services.AddApplication();
 builder.Services.Configure<PricingOptions>(builder.Configuration.GetSection(PricingOptions.SectionName));
 builder.Services.AddHostedService<MissedSessionSweepService>();
 builder.Services.AddHostedService<ReminderBackgroundService>();
+builder.Services.AddHostedService<MaintenanceBackgroundService>();
 builder.Services.AddMedFlowRateLimiting();
 
 // nginx/proksi ortida haqiqiy mijoz IP'si X-Forwarded-For'dan olinadi - aks holda rate limit
@@ -109,10 +115,26 @@ builder.Services.Configure<ForwardedHeadersOptions>(options =>
     options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
     options.KnownProxies.Add(IPAddress.Loopback);
     options.KnownProxies.Add(IPAddress.IPv6Loopback);
+    // nginx boshqa serverda yoki Docker tarmog'ida bo'lsa uning manzili sozlamada beriladi
+    // ("ForwardedHeaders:KnownProxies": ["10.0.0.5"]). Aks holda hamma foydalanuvchi proksi IP si bilan
+    // ko'rinib, IP bo'yicha so'rov limiti butun saytga umumiy bo'lib qolardi.
+    foreach (var proxy in builder.Configuration.GetSection("ForwardedHeaders:KnownProxies").Get<string[]>() ?? Array.Empty<string>())
+    {
+        if (IPAddress.TryParse(proxy, out var address))
+        {
+            options.KnownProxies.Add(address);
+        }
+    }
 });
 
 var jwtSigningKey = builder.Configuration["Jwt:SigningKey"]
     ?? throw new InvalidOperationException("Jwt:SigningKey topilmadi.");
+// HS256 kamida 256 bit (32 bayt) kalit talab qiladi. Qisqa kalit bilan ilova ishga tushib, birinchi
+// login'da xato berardi - endi muammo darhol, ishga tushishda ko'rinadi.
+if (Encoding.UTF8.GetByteCount(jwtSigningKey) < 32)
+{
+    throw new InvalidOperationException("Jwt:SigningKey kamida 32 bayt (32 ta lotin belgisi) bo'lishi kerak.");
+}
 var jwtIssuer = builder.Configuration["Jwt:Issuer"] ?? "MedFlow";
 
 builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
@@ -129,7 +151,52 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
             ValidateLifetime = true,
             ClockSkew = TimeSpan.FromSeconds(30)
         };
+
+        // Muddati tugamagan token ham rad etiladi, agar parol almashgan, hisob o'chirilgan yoki
+        // hamshira ishdan bo'shatilgan bo'lsa (SecurityStamp mos kelmaydi).
+        options.Events = new JwtBearerEvents
+        {
+            OnTokenValidated = async context =>
+            {
+                var userIdValue = context.Principal?.FindFirstValue(ClaimTypes.NameIdentifier);
+                if (!long.TryParse(userIdValue, out var userId))
+                {
+                    context.Fail("Token yaroqsiz.");
+                    return;
+                }
+
+                // 30 soniyalik kesh: har bir so'rovda bazaga bormaslik uchun. Parol/sessiya/hamshira faolligi
+                // o'zgarsa kesh darhol tozalanadi (AuthCacheInvalidationInterceptor).
+                if (!AuthStampCache.TryGet(userId, out var stamp, out var nurseActive))
+                {
+                    var db = context.HttpContext.RequestServices.GetRequiredService<MedFlowDbContext>();
+                    var user = await db.Set<User>()
+                        .AsNoTracking()
+                        .Where(u => u.Id == userId)
+                        .Select(u => new { u.SecurityStamp, NurseActive = u.LinkedNurse == null || u.LinkedNurse.IsActive })
+                        .FirstOrDefaultAsync(context.HttpContext.RequestAborted);
+                    if (user is null)
+                    {
+                        context.Fail("Sessiya yopilgan.");
+                        return;
+                    }
+
+                    stamp = user.SecurityStamp;
+                    nurseActive = user.NurseActive;
+                    AuthStampCache.Set(userId, stamp, nurseActive);
+                }
+
+                var tokenStamp = context.Principal?.FindFirstValue(JwtTokenService.SecurityStampClaim);
+                if (!nurseActive || !string.Equals(stamp, tokenStamp, StringComparison.Ordinal))
+                {
+                    context.Fail("Sessiya yopilgan.");
+                }
+            }
+        };
     });
+
+builder.Services.AddMemoryCache();
+builder.Services.AddSingleton<LoginThrottle>();
 
 builder.Services.AddAuthorization(options =>
 {
@@ -158,6 +225,9 @@ if (app.Environment.IsDevelopment())
     app.UseSwaggerUI();
 }
 
+// CORS birinchi: aks holda 500 xato javoblarida CORS sarlavhasi bo'lmay, brauzer haqiqiy xatoni ko'rsatmasdi.
+app.UseCors(FrontendCorsPolicy);
+
 app.UseMiddleware<ExceptionHandlingMiddleware>();
 
 // Development'da frontend http://localhost:5000 ga murojaat qiladi. Yo'naltirish
@@ -165,10 +235,9 @@ app.UseMiddleware<ExceptionHandlingMiddleware>();
 // rad etadi. Shuning uchun HTTPS'ga yo'naltirish faqat production'da yoqiladi.
 if (!app.Environment.IsDevelopment())
 {
+    app.UseHsts();
     app.UseHttpsRedirection();
 }
-
-app.UseCors(FrontendCorsPolicy);
 
 app.UseAuthentication();
 app.UseAuthorization();

@@ -112,7 +112,7 @@ public class SessionsController : ApiControllerBase
             return error;
         }
 
-        var result = await _sessions.PostponeAsync(id, ct);
+        var result = await _sessions.PostponeAsync(id, byStaff: User.IsInRole("Admin"), ct);
         return FromStatus(result, _sessions);
     }
 

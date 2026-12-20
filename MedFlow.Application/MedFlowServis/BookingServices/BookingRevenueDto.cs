@@ -20,5 +20,7 @@ public class BookingRevenueItemDto
     public string FullName { get; set; } = null!;
     public string ServiceType { get; set; } = null!;
     public decimal TotalPrice { get; set; }
+    /// <summary>TotalPrice ichidagi yo'l haqi (eski bronlarda null).</summary>
+    public decimal? HomeVisitFee { get; set; }
     public decimal MedicinesTotal { get; set; }
 }

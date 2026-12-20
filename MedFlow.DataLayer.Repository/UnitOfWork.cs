@@ -71,4 +71,42 @@ public class UnitOfWork : IUnitOfWork
     }
 
     public Task<int> SaveChangesAsync(CancellationToken ct = default) => _context.SaveChangesAsync(ct);
+
+    private const long ScheduleLockKey = 7_301_202_601;
+
+    public Task AcquireScheduleLockAsync(CancellationToken ct = default)
+        => _context.Database.ExecuteSqlRawAsync($"SELECT pg_advisory_xact_lock({ScheduleLockKey})", ct);
+
+    public Task AddPendingUploadAsync(string storageKey, CancellationToken ct = default)
+    {
+        var now = DateTimeOffset.UtcNow;
+        return _context.Database.ExecuteSqlInterpolatedAsync(
+            $"INSERT INTO \"ADM\".\"PENDING_UPLOADS\" (\"STORAGE_KEY\", \"CREATED_AT\") VALUES ({storageKey}, {now}) ON CONFLICT DO NOTHING", ct);
+    }
+
+    public async Task<bool> ConsumePendingUploadAsync(string storageKey, CancellationToken ct = default)
+        => await _context.Set<Domain.Entities.PendingUpload>().Where(p => p.StorageKey == storageKey).ExecuteDeleteAsync(ct) == 1;
+
+    public Task<List<string>> ListStalePendingUploadsAsync(DateTimeOffset olderThan, int take, CancellationToken ct = default)
+        => _context.Set<Domain.Entities.PendingUpload>()
+            .Where(p => p.CreatedAt < olderThan)
+            .OrderBy(p => p.CreatedAt)
+            .Select(p => p.StorageKey)
+            .Take(take)
+            .ToListAsync(ct);
+
+    public Task RemovePendingUploadAsync(string storageKey, CancellationToken ct = default)
+        => _context.Set<Domain.Entities.PendingUpload>().Where(p => p.StorageKey == storageKey).ExecuteDeleteAsync(ct);
+
+    public async Task<bool> TryClaimDailyJobAsync(string jobName, DateOnly day, CancellationToken ct = default)
+    {
+        var runDate = day.ToDateTime(TimeOnly.MinValue);
+        var now = DateTimeOffset.UtcNow;
+        var inserted = await _context.Database.ExecuteSqlInterpolatedAsync(
+            $"INSERT INTO \"ADM\".\"JOB_RUNS\" (\"NAME\", \"RUN_DATE\", \"CREATED_AT\") VALUES ({jobName}, {runDate}, {now}) ON CONFLICT DO NOTHING", ct);
+        return inserted == 1;
+    }
+
+    public Task AcquireRecordLockAsync(string scope, long id, CancellationToken ct = default)
+        => _context.Database.ExecuteSqlInterpolatedAsync($"SELECT pg_advisory_xact_lock(hashtextextended({scope}, {id}))", ct);
 }

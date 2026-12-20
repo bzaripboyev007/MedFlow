@@ -76,6 +76,14 @@ public partial class Booking : IHaveIdProp<long>
     [Precision(18, 2)]
     public decimal TotalPrice { get; set; }
 
+    /// <summary>
+    /// TotalPrice ichidagi yo'l haqi (bron yaratilgan paytdagi). Tushum hisobotida xizmat / yo'l haqi
+    /// bo'linishi keyin sozlama o'zgarsa ham to'g'ri qolsin. Eski bronlarda null.
+    /// </summary>
+    [Column("HOME_VISIT_FEE")]
+    [Precision(18, 2)]
+    public decimal? HomeVisitFee { get; set; }
+
     [Column("CREATED_AT")]
     public DateTimeOffset CreatedAt { get; set; }
 

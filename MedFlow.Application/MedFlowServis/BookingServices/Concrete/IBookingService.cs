@@ -24,7 +24,7 @@ public interface IBookingService : IStatusGeneric
     /// <summary>Bronni o'chiradi (soft delete): IsDeleted = true, status saqlanadi. Bemordan yashiriladi, hisobotda qoladi.</summary>
     Task<BookingDto?> DeleteAsync(long id, CancellationToken ct = default);
     Task<BookingDto?> GetByIdAsync(long id, CancellationToken ct = default);
-    Task<BookingDto?> UpdateStatusAsync(long id, int? statusId, CancellationToken ct = default);
+    Task<BookingDto?> UpdateStatusAsync(long id, int? statusId, bool allowAnyTransition = false, CancellationToken ct = default);
 
     /// <summary>Berilgan kun ("yyyy-MM-dd") tushumi. Bekor qilingan bronlar hisobga kirmaydi. Sana berilmasa - bugun.</summary>
     Task<BookingRevenueDto?> GetRevenueAsync(string? date, CancellationToken ct = default);

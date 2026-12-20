@@ -169,7 +169,7 @@ public class BookingsController : ApiControllerBase
             return Forbid();
         }
 
-        var result = await _bookings.UpdateStatusAsync(id, request.StatusId, ct);
+        var result = await _bookings.UpdateStatusAsync(id, request.StatusId, User.IsInRole("Admin"), ct);
         return FromStatus(result, _bookings);
     }
 
