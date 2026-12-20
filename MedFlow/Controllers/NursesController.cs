@@ -70,6 +70,18 @@ public class NursesController : ApiControllerBase
         return FromStatus(result, _nurses);
     }
 
+    /// <summary>
+    /// Admin "Hamshira Panel"i: barcha faol hamshiralarning shu kundagi ishi -
+    /// qancha bemor qabul qildi, qancha vaqt ishladi. date bo'lmasa - bugun (klinika vaqti).
+    /// </summary>
+    [HttpGet]
+    [Authorize(Roles = RoleGroups.Admin)]
+    public async Task<ActionResult<List<NurseTodayStatDto>>> DayStats([FromQuery] DateOnly? date, CancellationToken ct)
+    {
+        var result = await _nurses.GetDayStatsAsync(date ?? ClinicClock.Today, ct);
+        return FromStatus(result, _nurses);
+    }
+
     /// <summary>Barcha hamshiralar (F.I.O. bo'yicha alifbo tartibida, ishdan bo'shaganlar ham). Faqat Admin.</summary>
     [HttpGet]
     [Authorize(Roles = RoleGroups.Admin)]

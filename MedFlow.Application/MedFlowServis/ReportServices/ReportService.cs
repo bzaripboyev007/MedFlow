@@ -22,7 +22,7 @@ public class ReportTable
 
 public interface IReportService
 {
-    /// <summary>Hisobot nomlari: revenue, nurses, medicine-movement, top-medicines, debtors, missed.</summary>
+    /// <summary>Hisobot nomlari: revenue, nurses, nurse-medicines, medicine-movement, top-medicines, debtors, missed.</summary>
     Task<ReportTable?> BuildAsync(string name, DateOnly from, DateOnly to, CancellationToken ct = default);
 }
 
@@ -51,6 +51,7 @@ public class ReportService : IReportService
         {
             "revenue" => await RevenueAsync(utcFrom, utcTo, ct),
             "nurses" => await NursesAsync(wallFrom, wallTo, ct),
+            "nurse-medicines" => await NurseMedicinesAsync(utcFrom, utcTo, ct),
             "medicine-movement" => await MovementAsync(utcFrom, utcTo, ct),
             "top-medicines" => await TopMedicinesAsync(utcFrom, utcTo, ct),
             "debtors" => await DebtorsAsync(ct),
@@ -170,6 +171,68 @@ public class ReportService : IReportService
             if (opening == 0 && inPeriod == 0 && outPeriod == 0 && woPeriod == 0 && closing == 0) continue;
             t.Rows.Add(new List<object?> { m.Name, m.Unit, opening, inPeriod, outPeriod, woPeriod, closing });
         }
+        return t;
+    }
+
+    /// <summary>
+    /// Qaysi hamshira qaysi bemorga qaysi dorini qachon va qancha ishlatgan (bron + kurs seanslari).
+    /// Hamshira bo'yicha guruhlangan, har hamshira oxirida o'z jami qatori bilan.
+    /// </summary>
+    private async Task<ReportTable> NurseMedicinesAsync(DateTimeOffset from, DateTimeOffset to, CancellationToken ct)
+    {
+        var bookingRows = await _uow.BookingMedicines.Query()
+            .Where(i => i.IssuedAt >= from && i.IssuedAt < to)
+            .Select(i => new
+            {
+                Nurse = i.Nurse.FullName,
+                i.IssuedAt,
+                Patient = i.Booking.FullName,
+                Medicine = i.Medicine.Name,
+                i.Medicine.Unit,
+                i.Quantity,
+                Sum = i.TotalPrice,
+                Source = "Bron #" + i.BookingId
+            })
+            .ToListAsync(ct);
+
+        var courseRows = await _uow.MedicineIssues.Query()
+            .Where(i => i.IssuedAt >= from && i.IssuedAt < to)
+            .Select(i => new
+            {
+                Nurse = i.Nurse.FullName,
+                i.IssuedAt,
+                Patient = i.Patient.FullName,
+                Medicine = i.Medicine.Name,
+                i.Medicine.Unit,
+                i.Quantity,
+                Sum = i.Quantity * i.PriceAtIssue,
+                Source = "Kurs seansi #" + i.SessionId
+            })
+            .ToListAsync(ct);
+
+        var t = new ReportTable
+        {
+            Name = "nurse-medicines",
+            Title = "Hamshiralar bo'yicha dori sarfi",
+            Columns = { "Hamshira", "Vaqt", "Bemor", "Dori", "Soni", "Birlik", "Summa (so'm)", "Qayerda" }
+        };
+
+        var totalQty = 0;
+        var totalSum = 0m;
+        foreach (var g in bookingRows.Concat(courseRows).GroupBy(r => r.Nurse ?? "—").OrderBy(g => g.Key))
+        {
+            foreach (var r in g.OrderBy(r => r.IssuedAt))
+            {
+                var local = r.IssuedAt.Add(ClinicClock.UtcOffset).ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture);
+                t.Rows.Add(new List<object?> { g.Key, local, r.Patient, r.Medicine, r.Quantity, r.Unit, r.Sum, r.Source });
+            }
+            var qty = g.Sum(r => r.Quantity);
+            var sum = g.Sum(r => r.Sum);
+            t.Rows.Add(new List<object?> { $"{g.Key}: jami", null, $"{g.Select(r => r.Patient).Distinct().Count()} bemor", null, qty, null, sum, null });
+            totalQty += qty;
+            totalSum += sum;
+        }
+        t.Totals = new List<object?> { "Jami", null, null, null, totalQty, null, totalSum, null };
         return t;
     }
 

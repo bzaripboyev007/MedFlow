@@ -19,6 +19,14 @@ public class AuditLogDto
     public DateTimeOffset CreatedAt { get; set; }
 }
 
+/// <summary>Logda o'zgarish qilgan foydalanuvchi ("Kim" filtri uchun).</summary>
+public class AuditUserDto
+{
+    public long Id { get; set; }
+    public string FullName { get; set; } = null!;
+    public string Role { get; set; } = null!;
+}
+
 public class AuditFilterRequest
 {
     public string? Entity { get; set; }

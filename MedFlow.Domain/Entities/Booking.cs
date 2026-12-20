@@ -87,6 +87,18 @@ public partial class Booking : IHaveIdProp<long>
     [Column("CREATED_AT")]
     public DateTimeOffset CreatedAt { get; set; }
 
+    /// <summary>Bemor kelgan ("Kelgan" holati) vaqt. Klinika devor soati (ClinicClock.Now), seanslar kabi.</summary>
+    [Column("ARRIVED_AT")]
+    public DateTimeOffset? ArrivedAt { get; set; }
+
+    /// <summary>Muolaja boshlangan ("Jarayonda") vaqt. Devor soati.</summary>
+    [Column("STARTED_AT")]
+    public DateTimeOffset? StartedAt { get; set; }
+
+    /// <summary>Muolaja tugagan ("Yakunlandi") vaqt. Devor soati. Hamshira ishlagan vaqtini hisoblash uchun.</summary>
+    [Column("FINISHED_AT")]
+    public DateTimeOffset? FinishedAt { get; set; }
+
     /// <summary>Tashrifdan oldingi Telegram eslatma yuborilgan vaqt (ikki marta yubormaslik uchun).</summary>
     [Column("REMINDER_SENT_AT")]
     public DateTimeOffset? ReminderSentAt { get; set; }

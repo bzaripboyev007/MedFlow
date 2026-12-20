@@ -1,5 +1,6 @@
 using MedFlow.Application.Common;
 using MedFlow.Application.Common.Interfaces;
+using MedFlow.Domain.Enums;
 using Microsoft.EntityFrameworkCore;
 
 namespace MedFlow.Application.MedFlowServis.AuditServices.Concrete;
@@ -62,6 +63,19 @@ public class AuditService : IAuditService
             r.CreatedAt = r.CreatedAt.ToOffset(ClinicClock.UtcOffset);
 
         return new PagedResultDto<AuditLogDto> { Items = rows, TotalCount = total, Page = page, PageSize = pageSize };
+    }
+
+    public async Task<List<AuditUserDto>> UsersAsync(CancellationToken ct = default)
+    {
+        var ids = _uow.AuditLogs.Query().Where(a => a.UserId != null).Select(a => a.UserId!.Value).Distinct();
+        var users = await _uow.Users.Query()
+            // Filtrda faqat xodimlar: Admin va hamshiralar (bemorlar ro'yxatga chiqmaydi)
+            .Where(u => ids.Contains(u.Id)
+                        && (u.Role == UserRole.Admin || u.Role == UserRole.AdultNurse || u.Role == UserRole.PediatricNurse))
+            .OrderBy(u => u.FullName)
+            .Select(u => new { u.Id, u.FullName, u.Role })
+            .ToListAsync(ct);
+        return users.Select(u => new AuditUserDto { Id = u.Id, FullName = u.FullName, Role = u.Role.ToString() }).ToList();
     }
 
     public Task<List<string>> EntitiesAsync(CancellationToken ct = default)

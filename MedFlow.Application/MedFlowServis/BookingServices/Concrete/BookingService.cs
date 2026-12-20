@@ -507,6 +507,15 @@ public class BookingService : StatusGenericHandler, IBookingService
 
         booking.StatusId = newStatus;
         booking.Status = (await _uow.EnumStatuses.GetByIdAsync(newStatus, ct))!;
+
+        // Hamshira qancha ishlaganini hisoblash uchun bosqich vaqtlari (birinchi marta qo'yilgani saqlanadi)
+        if (oldStatus != newStatus)
+        {
+            var now = ClinicClock.Now;
+            if (newStatus == StatusIdConst.ACCEPTED) booking.ArrivedAt ??= now;
+            else if (newStatus == StatusIdConst.EXECUTING) booking.StartedAt ??= now;
+            else if (newStatus == StatusIdConst.FINISHED) booking.FinishedAt ??= now;
+        }
         _uow.Bookings.Update(booking);
         await _uow.SaveChangesAsync(ct);
 

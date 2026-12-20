@@ -30,6 +30,9 @@ public interface INurseService : IStatusGeneric
 
     Task<NurseScheduleResultDto?> DeleteLeaveAsync(int leaveId, CancellationToken ct = default);
 
+    /// <summary>Admin uchun: barcha faol hamshiralarning shu kundagi ishi (qabul qilgan bemorlar, ishlagan vaqt).</summary>
+    Task<List<NurseTodayStatDto>> GetDayStatsAsync(DateOnly day, CancellationToken ct = default);
+
     /// <summary>Bron formasi uchun: hamshira shu kuni ishlaydimi va ish vaqti.</summary>
     Task<NurseAvailabilityServices.NurseDayInfo?> GetDayInfoAsync(int nurseId, DateOnly day, CancellationToken ct = default);
 }

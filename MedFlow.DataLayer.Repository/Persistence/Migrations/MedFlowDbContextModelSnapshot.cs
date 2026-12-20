@@ -88,6 +88,10 @@ namespace MedFlow.DataLayer.Repository.Persistence.Migrations
                         .HasColumnType("character varying(500)")
                         .HasColumnName("ADDRESS");
 
+                    b.Property<DateTimeOffset?>("ArrivedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("ARRIVED_AT");
+
                     b.Property<string>("BookingDate")
                         .HasMaxLength(10)
                         .HasColumnType("character varying(10)")
@@ -110,6 +114,10 @@ namespace MedFlow.DataLayer.Repository.Persistence.Migrations
                     b.Property<DateTimeOffset?>("DeletedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("DELETED_AT");
+
+                    b.Property<DateTimeOffset?>("FinishedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("FINISHED_AT");
 
                     b.Property<string>("FullName")
                         .HasMaxLength(200)
@@ -167,6 +175,10 @@ namespace MedFlow.DataLayer.Repository.Persistence.Migrations
                         .HasMaxLength(20)
                         .HasColumnType("character varying(20)")
                         .HasColumnName("SERVICE_TYPE");
+
+                    b.Property<DateTimeOffset?>("StartedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("STARTED_AT");
 
                     b.Property<int>("StatusId")
                         .HasColumnType("integer")
