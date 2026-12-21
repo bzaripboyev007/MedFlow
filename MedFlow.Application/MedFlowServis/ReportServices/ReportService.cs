@@ -205,7 +205,7 @@ public class ReportService : IReportService
                 Medicine = i.Medicine.Name,
                 i.Medicine.Unit,
                 i.Quantity,
-                Sum = i.Quantity * i.PriceAtIssue,
+                Sum = i.PriceAtIssue,
                 Source = "Kurs seansi #" + i.SessionId
             })
             .ToListAsync(ct);
@@ -240,7 +240,7 @@ public class ReportService : IReportService
     {
         var names = await _uow.Medicines.Query().ToDictionaryAsync(m => m.Id, m => m.Name, ct);
         var courseIssues = await _uow.MedicineIssues.Query().Where(i => i.IssuedAt >= from && i.IssuedAt < to)
-            .Select(i => new { i.MedicineId, i.Quantity, Sum = i.Quantity * i.PriceAtIssue }).ToListAsync(ct);
+            .Select(i => new { i.MedicineId, i.Quantity, Sum = i.PriceAtIssue }).ToListAsync(ct);
         var bookingIssues = await _uow.BookingMedicines.Query().Where(i => i.IssuedAt >= from && i.IssuedAt < to)
             .Select(i => new { i.MedicineId, i.Quantity, Sum = i.TotalPrice }).ToListAsync(ct);
 

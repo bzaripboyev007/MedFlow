@@ -69,6 +69,8 @@ public sealed class TestDatabase : IAsyncLifetime
         services.AddSingleton(Options.Create(new PricingOptions { HomeVisitFee = 25000m }));
         services.AddDataLayerRepository(config);
         services.AddApplication();
+        services.AddSingleton<IPasswordHasher, FakePasswordHasher>();
+        services.AddSingleton<IFileStorageService, FakeFileStorage>();
         Provider = services.BuildServiceProvider();
 
         await using var scope = Provider.CreateAsyncScope();
@@ -114,6 +116,20 @@ public sealed class TestDatabase : IAsyncLifetime
 
 [CollectionDefinition("db")]
 public class DbCollection : ICollectionFixture<TestDatabase> { }
+
+public sealed class FakeFileStorage : IFileStorageService
+{
+    public Task<string> SaveAsync(Stream content, string fileName, string contentType, CancellationToken ct = default) => Task.FromResult("test/" + fileName);
+    public Task<string> GetDownloadUrlAsync(string storageKey, CancellationToken ct = default) => Task.FromResult(storageKey);
+    public Task<StoredFile?> OpenReadAsync(string storageKey, CancellationToken ct = default) => Task.FromResult<StoredFile?>(null);
+    public Task DeleteAsync(string storageKey, CancellationToken ct = default) => Task.CompletedTask;
+}
+
+public sealed class FakePasswordHasher : IPasswordHasher
+{
+    public string Hash(string password) => "hash:" + password;
+    public bool Verify(string password, string passwordHash) => passwordHash == Hash(password);
+}
 
 public sealed class FakeCurrentUser : ICurrentUser
 {

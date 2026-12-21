@@ -41,10 +41,23 @@ public class NurseService : StatusGenericHandler, INurseService
             return null;
         }
 
+        if (NameGender.MismatchMessage(request.FullName, request.Gender) is { } genderError)
+        {
+            AddError(genderError);
+            return null;
+        }
+
         // Ish boshlagan sana kelajakda bo'lolmaydi (staj manfiy chiqib qolardi)
         if (DateOnly.FromDateTime(request.ExperienceStartDate) > ClinicClock.Today)
         {
             AddError("Ish boshlagan sana kelajakda bo'lishi mumkin emas.");
+            return null;
+        }
+
+        // Hamshira faqat bugungi sana bilan ishga olinadi, orqa sana qabul qilinmaydi
+        if (DateOnly.FromDateTime(request.ExperienceStartDate) < ClinicClock.Today)
+        {
+            AddError("Ish boshlagan sana orqa sana bilan kiritilgan. Bugungi sanani tanlang.");
             return null;
         }
 
@@ -251,7 +264,18 @@ public class NurseService : StatusGenericHandler, INurseService
             return null;
         }
 
+        // Faqat ism yoki jinsi o'zgarganda tekshiramiz: telefon/narxni tahrirlash eski yozuv sababli to'silmasin
+        var gender = request.Gender ?? nurse.Gender;
+        if ((request.FullName != nurse.FullName || gender != nurse.Gender)
+            && NameGender.MismatchMessage(request.FullName, gender) is { } genderError)
+        {
+            AddError(genderError);
+            return null;
+        }
+
         nurse.FullName = request.FullName;
+        nurse.Gender = gender;
+        nurse.Type = request.Type ?? nurse.Type;
         nurse.Phone = phoneNumber;
         nurse.Specialization = request.Specialization;
         var deactivated = nurse.IsActive && !request.IsActive;
@@ -267,6 +291,7 @@ public class NurseService : StatusGenericHandler, INurseService
         {
             user.FullName = request.FullName;
             user.PhoneNumber = phoneNumber;
+            user.Role = nurse.Type == NurseType.Pediatric ? UserRole.PediatricNurse : UserRole.AdultNurse;
             _uow.Users.Update(user);
 
             // Ishdan bo'shatilgan hamshira darhol chiqariladi: refresh tokenlari bekor, access tokeni rad etiladi.

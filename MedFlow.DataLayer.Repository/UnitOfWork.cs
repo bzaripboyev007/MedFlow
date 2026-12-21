@@ -100,10 +100,10 @@ public class UnitOfWork : IUnitOfWork
 
     public async Task<bool> TryClaimDailyJobAsync(string jobName, DateOnly day, CancellationToken ct = default)
     {
-        var runDate = day.ToDateTime(TimeOnly.MinValue);
+        // DateOnly to'g'ridan-to'g'ri beriladi (PostgreSQL "date"): DateTime berilsa, Npgsql uni timestamptz deb olib xato beradi
         var now = DateTimeOffset.UtcNow;
         var inserted = await _context.Database.ExecuteSqlInterpolatedAsync(
-            $"INSERT INTO \"ADM\".\"JOB_RUNS\" (\"NAME\", \"RUN_DATE\", \"CREATED_AT\") VALUES ({jobName}, {runDate}, {now}) ON CONFLICT DO NOTHING", ct);
+            $"INSERT INTO \"ADM\".\"JOB_RUNS\" (\"NAME\", \"RUN_DATE\", \"CREATED_AT\") VALUES ({jobName}, {day}, {now}) ON CONFLICT DO NOTHING", ct);
         return inserted == 1;
     }
 

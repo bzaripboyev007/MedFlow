@@ -26,7 +26,8 @@ services:
       retries: 10
 
   minio:
-    image: minio/minio:latest
+    # Rasmiy minio/minio Docker Hub'dan endi yuklanmaydi; Chainguard tasviri - o'sha MinIO, ochiq va yangilanib turadi
+    image: cgr.dev/chainguard/minio:latest
     container_name: medflow-minio
     restart: unless-stopped
     command: server /data --console-address ":9001"
@@ -46,7 +47,7 @@ services:
 
   # Bir marta ishlab, retseptlar uchun yopiq (private) bucket yaratadi va tugaydi
   minio-init:
-    image: minio/mc:latest
+    image: cgr.dev/chainguard/minio:latest   # ichida mc ham bor
     container_name: medflow-minio-init
     depends_on:
       minio:

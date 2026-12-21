@@ -28,7 +28,7 @@ TypeDescriptor.AddAttributes(typeof(DateOnly), new TypeConverterAttribute(typeof
 
 var builder = WebApplication.CreateBuilder(args);
 
-// Loglar: konsol + logs/ papkasida kunlik fayl (sozlamalar appsettings.json -> "Serilog" bo'limida).
+// Loglar: faqat konsol, faylga yozilmaydi (sozlamalar appsettings.json -> "Serilog" bo'limida).
 builder.Host.UseSerilog((context, services, logger) => logger
     .ReadFrom.Configuration(context.Configuration)
     .ReadFrom.Services(services)

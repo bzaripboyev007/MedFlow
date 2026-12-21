@@ -13,15 +13,8 @@ public static class DependencyInjection
 {
     public static IServiceCollection AddInfrastructure(this IServiceCollection services, IConfiguration configuration)
     {
-        // "FileStorage:Provider": "Minio" (standart) yoki "Local" - MinIO ishga tushirilmagan dev muhit uchun
-        if (string.Equals(configuration["FileStorage:Provider"], "Local", StringComparison.OrdinalIgnoreCase))
-        {
-            services.AddSingleton<IFileStorageService, LocalDiskFileStorageService>();
-        }
-        else
-        {
-            services.AddSingleton<IFileStorageService, MinioFileStorageService>();
-        }
+        // Fayllar faqat MinIO'da saqlanadi (dev'da: docker compose up -d)
+        services.AddSingleton<IFileStorageService, MinioFileStorageService>();
         // Scoped: IUnitOfWork orqali telefon -> Telegram chat topiladi
         services.AddScoped<INotificationSender, TelegramNotificationSender>();
         services.AddHttpClient<ITelegramOtpSender, TelegramOtpSender>();
