@@ -92,6 +92,10 @@ namespace MedFlow.DataLayer.Repository.Persistence.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("ARRIVED_AT");
 
+                    b.Property<DateTimeOffset?>("AssignAlertSentAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("ASSIGN_ALERT_SENT_AT");
+
                     b.Property<string>("BookingDate")
                         .HasMaxLength(10)
                         .HasColumnType("character varying(10)")
@@ -138,6 +142,14 @@ namespace MedFlow.DataLayer.Repository.Persistence.Migrations
                         .HasColumnType("character varying(300)")
                         .HasColumnName("LANDMARK");
 
+                    b.Property<DateTimeOffset?>("NurseAssignedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("NURSE_ASSIGNED_AT");
+
+                    b.Property<DateTimeOffset?>("NurseConfirmedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("NURSE_CONFIRMED_AT");
+
                     b.Property<int>("NurseId")
                         .HasPrecision(10)
                         .HasColumnType("integer")
@@ -167,6 +179,11 @@ namespace MedFlow.DataLayer.Repository.Persistence.Migrations
                         .HasColumnType("text")
                         .HasColumnName("PRESCRIPTION_URL");
 
+                    b.Property<string>("ReassignReason")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("REASSIGN_REASON");
+
                     b.Property<DateTimeOffset?>("ReminderSentAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("REMINDER_SENT_AT");
@@ -175,6 +192,11 @@ namespace MedFlow.DataLayer.Repository.Persistence.Migrations
                         .HasMaxLength(20)
                         .HasColumnType("character varying(20)")
                         .HasColumnName("SERVICE_TYPE");
+
+                    b.Property<string>("SkippedNurseIds")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("SKIPPED_NURSE_IDS");
 
                     b.Property<DateTimeOffset?>("StartedAt")
                         .HasColumnType("timestamp with time zone")
@@ -427,6 +449,36 @@ namespace MedFlow.DataLayer.Repository.Persistence.Migrations
                             NameUz = "Yakunlandi",
                             NameUzCyrl = "Якунланди"
                         });
+                });
+
+            modelBuilder.Entity("MedFlow.Domain.Entities.IdempotencyRecord", b =>
+                {
+                    b.Property<string>("KeyHash")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("KEY_HASH");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("CREATED_AT");
+
+                    b.Property<string>("RequestHash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("REQUEST_HASH");
+
+                    b.Property<string>("ResponseBody")
+                        .HasColumnType("text")
+                        .HasColumnName("RESPONSE_BODY");
+
+                    b.Property<int?>("StatusCode")
+                        .HasColumnType("integer")
+                        .HasColumnName("STATUS_CODE");
+
+                    b.HasKey("KeyHash");
+
+                    b.ToTable("IDEMPOTENCY_KEYS", "ADM");
                 });
 
             modelBuilder.Entity("MedFlow.Domain.Entities.JobRun", b =>
@@ -938,6 +990,11 @@ namespace MedFlow.DataLayer.Repository.Persistence.Migrations
                         .HasMaxLength(30)
                         .HasColumnType("character varying(30)")
                         .HasColumnName("PHONE");
+
+                    b.Property<string>("Relation")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("RELATION");
 
                     b.HasKey("Id");
 

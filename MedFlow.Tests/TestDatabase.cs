@@ -24,6 +24,9 @@ public sealed class TestDatabase : IAsyncLifetime
     private bool _created;
 
     public ServiceProvider Provider { get; private set; } = null!;
+
+    /// <summary>Soxta bot tokeni: Mini App initData testlarda shu bilan imzolanadi.</summary>
+    public const string TelegramBotToken = "123456:TEST-ONLY-BOT-TOKEN";
     public FakeNotifications Notifications { get; } = new();
 
     public async Task InitializeAsync()
@@ -58,7 +61,11 @@ public sealed class TestDatabase : IAsyncLifetime
 
         var testConnection = new NpgsqlConnectionStringBuilder(baseConnection) { Database = _dbName }.ConnectionString;
         var config = new ConfigurationBuilder()
-            .AddInMemoryCollection(new Dictionary<string, string?> { ["ConnectionStrings:Default"] = testConnection })
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["ConnectionStrings:Default"] = testConnection,
+                ["Jwt:SigningKey"] = "test-signing-key-only-for-unit-tests-0123456789",
+            })
             .Build();
 
         var services = new ServiceCollection();
@@ -67,10 +74,13 @@ public sealed class TestDatabase : IAsyncLifetime
         services.AddSingleton<ICurrentUser>(new FakeCurrentUser());
         services.AddSingleton<INotificationSender>(Notifications);
         services.AddSingleton(Options.Create(new PricingOptions { HomeVisitFee = 25000m }));
+        services.AddSingleton(Options.Create(new TelegramOptions { BotToken = TelegramBotToken }));
         services.AddDataLayerRepository(config);
         services.AddApplication();
         services.AddSingleton<IPasswordHasher, FakePasswordHasher>();
         services.AddSingleton<IFileStorageService, FakeFileStorage>();
+        services.AddSingleton<IJwtTokenService, MedFlow.Infrastructure.Auth.JwtTokenService>();
+        services.AddSingleton<ITelegramOtpSender, FakeTelegram>();
         Provider = services.BuildServiceProvider();
 
         await using var scope = Provider.CreateAsyncScope();
@@ -131,6 +141,13 @@ public sealed class FakePasswordHasher : IPasswordHasher
     public bool Verify(string password, string passwordHash) => passwordHash == Hash(password);
 }
 
+public sealed class FakeTelegram : ITelegramOtpSender
+{
+    public Task<bool> SendMessageAsync(long chatId, string text, CancellationToken ct = default) => Task.FromResult(true);
+    public Task<bool> SendMessageAsync(long chatId, string text, IReadOnlyList<IReadOnlyList<NotificationButton>> buttons, CancellationToken ct = default)
+        => Task.FromResult(true);
+}
+
 public sealed class FakeCurrentUser : ICurrentUser
 {
     public long? UserId => null;
@@ -143,9 +160,36 @@ public sealed class FakeNotifications : INotificationSender
     private void Add(string m) { lock (Messages) Messages.Add(m); }
 
     public Task NotifyPatientAsync(long patientId, string message, CancellationToken ct = default) { Add(message); return Task.CompletedTask; }
-    public Task NotifyNurseAsync(int nurseId, string message, CancellationToken ct = default) { Add(message); return Task.CompletedTask; }
+    /// <summary>Hamshiralarga ketgan xabarlar: kimga, matn, tugmalar ("Qabul qildim" bor-yo'qligini tekshirish uchun).</summary>
+    public List<(int NurseId, string Message, IReadOnlyList<IReadOnlyList<NotificationButton>>? Buttons)> NurseMessages { get; } = new();
+    public List<string> AdminMessages { get; } = new();
+
+    public Task NotifyNurseAsync(int nurseId, string message, CancellationToken ct = default)
+    {
+        Add(message);
+        lock (NurseMessages) NurseMessages.Add((nurseId, message, null));
+        return Task.CompletedTask;
+    }
+    public Task NotifyNurseAsync(int nurseId, string message, IReadOnlyList<IReadOnlyList<NotificationButton>> buttons, CancellationToken ct = default)
+    {
+        Add(message);
+        lock (NurseMessages) NurseMessages.Add((nurseId, message, buttons));
+        return Task.CompletedTask;
+    }
     public Task NotifyPhoneAsync(string? phone, string message, CancellationToken ct = default) { Add(message); return Task.CompletedTask; }
-    public Task NotifyPhoneAsync(string? phone, string message, IReadOnlyList<IReadOnlyList<NotificationButton>> buttons, CancellationToken ct = default) { Add(message); return Task.CompletedTask; }
+    /// <summary>Telefon raqamiga tugmalar bilan ketgan xabarlar (eslatmadagi tugmani tekshirish uchun).</summary>
+    public List<(string? Phone, string Message, IReadOnlyList<IReadOnlyList<NotificationButton>> Buttons)> PhoneMessages { get; } = new();
+    public Task NotifyPhoneAsync(string? phone, string message, IReadOnlyList<IReadOnlyList<NotificationButton>> buttons, CancellationToken ct = default)
+    {
+        Add(message);
+        lock (PhoneMessages) PhoneMessages.Add((phone, message, buttons));
+        return Task.CompletedTask;
+    }
     public Task NotifyPatientAsync(long patientId, string message, IReadOnlyList<IReadOnlyList<NotificationButton>> buttons, CancellationToken ct = default) { Add(message); return Task.CompletedTask; }
-    public Task NotifyAdminsAsync(string message, CancellationToken ct = default) { Add(message); return Task.CompletedTask; }
+    public Task NotifyAdminsAsync(string message, CancellationToken ct = default)
+    {
+        Add(message);
+        lock (AdminMessages) AdminMessages.Add(message);
+        return Task.CompletedTask;
+    }
 }

@@ -66,6 +66,14 @@ public class AuthController : ApiControllerBase
         return FromStatus(result, _auth);
     }
 
+    /// <summary>Telegram Mini App ichidan kirish: frontend Telegram.WebApp.initData ni yuboradi.</summary>
+    [HttpPost]
+    public async Task<ActionResult<AuthResultDto>> TelegramLogin([FromBody] TelegramLoginRequest request, CancellationToken ct)
+    {
+        var result = await _auth.TelegramLoginAsync(request, ct);
+        return FromStatus(result, _auth);
+    }
+
     [HttpPost]
     public async Task<ActionResult<AuthResultDto>> Refresh([FromBody] RefreshRequest request, CancellationToken ct)
     {

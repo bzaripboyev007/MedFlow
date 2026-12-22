@@ -39,6 +39,14 @@ public partial class Patient : IHaveIdProp<long>
     [Column("IS_CHILD")]
     public bool IsChild { get; set; }
 
+    /// <summary>
+    /// Akkaunt egasiga kimligi: "child" (farzandi) yoki "relative" (yaqini). Akkaunt egasining o'z kartasida
+    /// va admin ochgan eski kartalarda null.
+    /// </summary>
+    [Column("RELATION")]
+    [StringLength(20)]
+    public string Relation { get; set; }
+
     [Column("ALLERGIES")]
     [StringLength(1000)]
     public string Allergies { get; set; }

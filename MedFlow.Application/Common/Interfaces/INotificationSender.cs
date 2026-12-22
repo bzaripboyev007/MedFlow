@@ -12,6 +12,9 @@ public interface INotificationSender
 
     Task NotifyNurseAsync(int nurseId, string message, CancellationToken ct = default);
 
+    /// <summary>Hamshiraga tugmali xabar (masalan, yangi bron - "Qabul qildim").</summary>
+    Task NotifyNurseAsync(int nurseId, string message, IReadOnlyList<IReadOnlyList<NotificationButton>> buttons, CancellationToken ct = default);
+
     /// <summary>To'g'ridan-to'g'ri telefon raqamiga (masalan, onlayn bron - bemor kartasi bo'lmasligi mumkin).</summary>
     Task NotifyPhoneAsync(string? phone, string message, CancellationToken ct = default);
 

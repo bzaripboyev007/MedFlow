@@ -10,6 +10,9 @@ namespace MedFlow.Application.MedFlowServis.ReminderServices.Concrete;
 public class ReminderService : IReminderService
 {
     private const string DateFormat = "yyyy-MM-dd";
+    private static readonly TimeSpan MinChangeNotice = TimeSpan.FromMinutes(SchedulingConstants.MinPatientChangeNoticeMinutes);
+    private static readonly IReadOnlyList<IReadOnlyList<NotificationButton>> NoButtons = Array.Empty<IReadOnlyList<NotificationButton>>();
+    private const string TooLateToChangeNote = "\nO'zgartirish yoki bekor qilish uchun klinikaga qo'ng'iroq qiling.";
 
     private readonly IUnitOfWork _uow;
     private readonly INotificationSender _notifications;
@@ -44,10 +47,15 @@ public class ReminderService : IReminderService
                 ? $"Hamshira uyingizga keladi: {session.Course.Address}"
                 : "Iltimos, klinikaga keling.";
 
+            // 45 daqiqadan kam qolgan bo'lsa tugma baribir rad etiladi - uni ko'rsatmaymiz
+            var canPostpone = session.ScheduledAt - now >= MinChangeNotice;
             await _notifications.NotifyPatientAsync(session.Course.PatientId,
                 $"⏰ Eslatma: bugun {session.ScheduledAt:HH:mm} da muolaja ({session.SeqNo}/{session.Course.TotalSessions}).\n" +
-                $"Hamshira: {session.Nurse.FullName}\n{place}",
-                new[] { new[] { new NotificationButton("🔁 Ko'chirish", $"{TelegramActions.PostponeSession}:{session.Id}") } }, ct);
+                $"Hamshira: {session.Nurse.FullName}\n{place}" +
+                (canPostpone ? "" : TooLateToChangeNote),
+                canPostpone
+                    ? new[] { new[] { new NotificationButton("🔁 Ko'chirish", $"{TelegramActions.PostponeSession}:{session.Id}") } }
+                    : NoButtons, ct);
 
             session.ReminderSentAt = DateTimeOffset.UtcNow;
             _uow.Sessions.Update(session);
@@ -79,10 +87,14 @@ public class ReminderService : IReminderService
                 ? $"Hamshira uyingizga keladi: {booking.Address}"
                 : "Iltimos, klinikaga keling.";
 
+            var canCancel = start - now >= MinChangeNotice;
             await _notifications.NotifyPhoneAsync(booking.Phone,
                 $"⏰ Eslatma: bugun {booking.BookingTime} da tashrif (bron #{booking.Id}).\n" +
-                $"Hamshira: {booking.Nurse?.FullName}\n{place}",
-                new[] { new[] { new NotificationButton("❌ Bekor qilish", $"{TelegramActions.CancelBooking}:{booking.Id}") } }, ct);
+                $"Hamshira: {booking.Nurse?.FullName}\n{place}" +
+                (canCancel ? "" : TooLateToChangeNote),
+                canCancel
+                    ? new[] { new[] { new NotificationButton("❌ Bekor qilish", $"{TelegramActions.CancelBooking}:{booking.Id}") } }
+                    : NoButtons, ct);
 
             booking.ReminderSentAt = DateTimeOffset.UtcNow;
             _uow.Bookings.Update(booking);

@@ -15,6 +15,18 @@ public class BookingDto : BaseListDto<long>, ILinkToEntity<Booking>, IHaveStatus
     public int NurseId { get; set; }
     /// <summary>Kursga aylantirilgan bo'lsa - kurs ID'si.</summary>
     public long? ConvertedCourseId { get; set; }
+
+    /// <summary>Hamshira biriktirilgan vaqt (UTC). Shundan 10 daqiqa ichida "Qabul qildim" bosilishi kerak.</summary>
+    public DateTimeOffset? NurseAssignedAt { get; set; }
+
+    /// <summary>Hamshira "Qabul qildim" bosgan vaqt (UTC). Null - hali tasdiqlamagan.</summary>
+    public DateTimeOffset? NurseConfirmedAt { get; set; }
+
+    /// <summary>Admin boshqa hamshiraga o'tkazgandagi sabab.</summary>
+    public string? ReassignReason { get; set; }
+
+    /// <summary>Akkauntdagi qaysi bemor kartasi uchun (oila a'zosi). Eski bronlarda null.</summary>
+    public long? PatientId { get; set; }
     public string NurseName { get; set; } = null!;
     public string BookingDate { get; set; } = null!;
     public string BookingTime { get; set; } = null!;

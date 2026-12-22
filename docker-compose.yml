@@ -2,6 +2,8 @@
 #   1) .env.example ni .env ga nusxalang va parollarni o'zgartiring
 #   2) docker compose up -d
 #   3) docker compose down        (ma'lumotlar saqlanadi; butunlay o'chirish: docker compose down -v)
+# API ham konteynerda kerak bo'lsa (odatda Visual Studio F5 yetarli):
+#   docker compose --profile api up -d --build      -> http://localhost:5080
 services:
   postgres:
     image: postgres:17
@@ -61,6 +63,35 @@ services:
       mc alias set local http://minio:9000 $$MINIO_ROOT_USER $$MINIO_ROOT_PASSWORD &&
       mc mb --ignore-existing local/$$BUCKET &&
       mc anonymous set none local/$$BUCKET"
+
+  # Ixtiyoriy: API konteynerda. Faqat "--profile api" bilan ishga tushadi, oddiy "up -d" uni ko'tarmaydi.
+  # Migratsiyalar avtomatik qo'llanmaydi - avval "dotnet ef database update" (README).
+  api:
+    profiles: [ "api" ]
+    build: .
+    image: medflow-api:local
+    container_name: medflow-api
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      minio:
+        condition: service_healthy
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+      ConnectionStrings__Default: Host=postgres;Port=5432;Database=${POSTGRES_DB:-medflow_dev};Username=${POSTGRES_USER:-medflow};Password=${POSTGRES_PASSWORD}
+      Minio__Endpoint: minio:9000
+      Minio__AccessKey: ${MINIO_ROOT_USER:-medflow}
+      Minio__SecretKey: ${MINIO_ROOT_PASSWORD}
+      Minio__BucketName: ${MINIO_BUCKET:-medflow-prescriptions}
+      # Bo'sh bo'lsa API ishga tushmaydi (kamida 32 belgi)
+      Jwt__SigningKey: ${JWT_SIGNING_KEY:-}
+      # Bo'sh qoldiring, agar shu bot Visual Studio'dagi backendda ham ishlayotgan bo'lsa:
+      # bitta bot tokeni bilan ikki joyda getUpdates qilib bo'lmaydi
+      Telegram__BotToken: ${TELEGRAM_BOT_TOKEN:-}
+      Cors__Origins__0: ${CORS_ORIGIN:-http://localhost:5173}
+    ports:
+      - "127.0.0.1:5080:8080"
 
 volumes:
   pgdata:

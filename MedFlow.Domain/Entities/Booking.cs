@@ -123,6 +123,35 @@ public partial class Booking : IHaveIdProp<long>
     [Precision(19)]
     public long? ConvertedCourseId { get; set; }
 
+    /// <summary>
+    /// Hamshira shu bronga biriktirilgan (yoki boshqa hamshiraga o'tkazilgan) vaqt. Haqiqiy UTC.
+    /// Shu vaqtdan 10 daqiqa ichida hamshira "Qabul qildim" bosmasa, bron boshqa bo'sh hamshiraga o'tadi.
+    /// Eski bronlarda null - ularga bu qoida qo'llanmaydi.
+    /// </summary>
+    [Column("NURSE_ASSIGNED_AT")]
+    public DateTimeOffset? NurseAssignedAt { get; set; }
+
+    /// <summary>Biriktirilgan hamshira "Qabul qildim" bosgan vaqt (haqiqiy UTC). Null - hali tasdiqlamagan.</summary>
+    [Column("NURSE_CONFIRMED_AT")]
+    public DateTimeOffset? NurseConfirmedAt { get; set; }
+
+    /// <summary>
+    /// Javob bermagani uchun bron olib qo'yilgan hamshiralar (",3,7," ko'rinishida). Bron ularga qayta
+    /// avtomatik qaytarilmaydi.
+    /// </summary>
+    [Column("SKIPPED_NURSE_IDS")]
+    [StringLength(500)]
+    public string SkippedNurseIds { get; set; }
+
+    /// <summary>Boshqa bo'sh hamshira topilmagani haqida adminga xabar yuborilgan vaqt (bir marta yuborish uchun).</summary>
+    [Column("ASSIGN_ALERT_SENT_AT")]
+    public DateTimeOffset? AssignAlertSentAt { get; set; }
+
+    /// <summary>Admin bronni boshqa hamshiraga o'tkazgandagi sabab (oxirgisi; to'liq tarix audit logda).</summary>
+    [Column("REASSIGN_REASON")]
+    [StringLength(500)]
+    public string ReassignReason { get; set; }
+
     [ForeignKey(nameof(NurseId))]
     public virtual Nurse Nurse { get; set; } = null!;
 

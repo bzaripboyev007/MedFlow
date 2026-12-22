@@ -33,6 +33,8 @@ public class AuditInterceptor : SaveChangesInterceptor
     {
         "PasswordHash", "Version", "ReminderSentAt", "PrescriptionUrl",
         "FailedLoginCount", "LockedUntil", "LastLoginAt",
+        // Sessiya belgisi JWT ichida tekshiriladi - parol hash kabi maxfiy
+        "SecurityStamp",
     };
 
     private const int MaxStringLength = 300;

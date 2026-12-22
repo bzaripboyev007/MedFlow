@@ -6,7 +6,7 @@
 4. Backend ulanishi (parolni user-secrets'ga yozing, faylga emas):
 
        cd MedFlow
-       dotnet user-secrets set "ConnectionStrings:Default" "Host=localhost;Port=5433;Database=medflow_dev;Username=medflow;Password=PAROL"
+       dotnet user-secrets set "ConnectionStrings:Default" "Host=127.0.0.1;Port=5433;Database=medflow_dev;Username=medflow;Password=PAROL"
        dotnet user-secrets set "Minio:AccessKey" "medflow"
        dotnet user-secrets set "Minio:SecretKey" "MINIO_PAROLI"
 

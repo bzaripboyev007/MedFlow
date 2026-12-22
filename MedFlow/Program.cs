@@ -11,6 +11,7 @@ using MedFlow.BackgroundServices;
 using MedFlow.DataLayer.Repository;
 using MedFlow.DataLayer.Repository.Persistence;
 using MedFlow.Domain.Entities;
+using MedFlow.Health;
 using MedFlow.Infrastructure.Auth;
 using MedFlow.Infrastructure;
 using MedFlow.Middleware;
@@ -103,10 +104,13 @@ builder.Services.AddInfrastructure(builder.Configuration);
 builder.Services.AddApplication();
 // Narxlar uchun yagona manba (yo'l haqi, standart tashrif narxi)
 builder.Services.Configure<PricingOptions>(builder.Configuration.GetSection(PricingOptions.SectionName));
+builder.Services.Configure<TelegramOptions>(builder.Configuration.GetSection(TelegramOptions.SectionName));
 builder.Services.AddHostedService<MissedSessionSweepService>();
 builder.Services.AddHostedService<ReminderBackgroundService>();
 builder.Services.AddHostedService<MaintenanceBackgroundService>();
+builder.Services.AddHostedService<NurseConfirmSweepService>();
 builder.Services.AddMedFlowRateLimiting();
+builder.Services.AddMedFlowHealthChecks();
 
 // nginx/proksi ortida haqiqiy mijoz IP'si X-Forwarded-For'dan olinadi - aks holda rate limit
 // hamma uchun bitta (127.0.0.1) bo'lib qoladi. Proksi shu serverda (loopback) deb hisoblanadi.
@@ -215,8 +219,18 @@ builder.Services.AddAuthorization(options =>
 var app = builder.Build();
 
 app.UseForwardedHeaders();
-// Har so'rov bitta qatorda (yo'l, status, davomiyligi)
-app.UseSerilogRequestLogging();
+// Har so'rovga CorrelationId (javob sarlavhasi X-Correlation-ID va barcha loglarda)
+app.UseMiddleware<CorrelationIdMiddleware>();
+// Har so'rov bitta qatorda (yo'l, status, davomiyligi). Health so'rovlari loglarni to'ldirmasin.
+app.UseSerilogRequestLogging(options =>
+{
+    options.GetLevel = (ctx, _, ex) =>
+        ex is null && ctx.Request.Path.StartsWithSegments("/health") ? Serilog.Events.LogEventLevel.Verbose
+        : ex is not null || ctx.Response.StatusCode >= 500 ? Serilog.Events.LogEventLevel.Error
+        : Serilog.Events.LogEventLevel.Information;
+    options.EnrichDiagnosticContext = (diagnostic, ctx) =>
+        diagnostic.Set("UserId", ctx.User.FindFirstValue(ClaimTypes.NameIdentifier));
+});
 
 // Configure the HTTP request pipeline.
 if (app.Environment.IsDevelopment())
@@ -240,10 +254,12 @@ if (!app.Environment.IsDevelopment())
 }
 
 app.UseAuthentication();
+app.Use((context, next) => CorrelationIdMiddleware.PushUserIdAsync(context, next));
 app.UseAuthorization();
 
 app.UseRateLimiter();
 
 app.MapControllers();
+app.MapMedFlowHealthChecks();
 
 app.Run();

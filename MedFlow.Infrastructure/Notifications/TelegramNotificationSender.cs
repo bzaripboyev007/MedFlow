@@ -53,6 +53,19 @@ public class TelegramNotificationSender : INotificationSender
         });
     }
 
+    public async Task NotifyNurseAsync(int nurseId, string message, IReadOnlyList<IReadOnlyList<NotificationButton>> buttons, CancellationToken ct = default)
+    {
+        await SafeAsync($"Nurse {nurseId}", message, async () =>
+        {
+            var phone = await _uow.Nurses.Query()
+                .Where(n => n.Id == nurseId)
+                .Select(n => n.Phone)
+                .FirstOrDefaultAsync(ct);
+
+            return await SendToPhoneAsync(phone, message, ct, buttons);
+        });
+    }
+
     public Task NotifyPhoneAsync(string? phone, string message, CancellationToken ct = default)
         => SafeAsync($"Phone {phone}", message, () => SendToPhoneAsync(phone, message, ct));
 

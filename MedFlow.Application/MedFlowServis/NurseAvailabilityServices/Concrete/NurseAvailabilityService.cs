@@ -125,6 +125,167 @@ public class NurseAvailabilityService : INurseAvailabilityService
         return null;
     }
 
+    public async Task<List<FreeNurse>> FindFreeNursesAsync(NurseType type, Gender? gender, DateTimeOffset slot, bool isHome,
+        IReadOnlyCollection<int>? excludeNurseIds = null, CancellationToken ct = default)
+    {
+        var candidates = await CandidatesQuery(type, gender, excludeNurseIds)
+            .Select(n => new { n.Id, n.FullName, n.Type, n.Gender, n.Rating })
+            .ToListAsync(ct);
+
+        var free = new List<FreeNurse>();
+        if (candidates.Count == 0)
+        {
+            return free;
+        }
+
+        var ids = candidates.Select(c => c.Id).ToList();
+        var loads = await DayLoadsAsync(ids, DateOnly.FromDateTime(slot.Date), ct);
+
+        foreach (var c in candidates)
+        {
+            if (await IsAvailableForAllAsync(c.Id, new[] { slot }, ct, newIsHome: isHome))
+            {
+                free.Add(new FreeNurse(c.Id, c.FullName, c.Type, c.Gender, c.Rating, loads.GetValueOrDefault(c.Id)));
+            }
+        }
+
+        // O'sha kuni eng kam band hamshira birinchi; teng bo'lsa - reytingi yuqorisi, keyin Id (barqaror tartib)
+        return free
+            .OrderBy(f => f.DayLoad)
+            .ThenByDescending(f => f.Rating)
+            .ThenBy(f => f.Id)
+            .ToList();
+    }
+
+    /// <summary>Ish jadvali belgilanmagan hamshira uchun taklif qilinadigan vaqt oralig'i.</summary>
+    private const int SuggestDayStartMinutes = 8 * 60;
+    private const int SuggestDayEndMinutes = 20 * 60;
+    private const int SuggestStepMinutes = 30;
+    private const int SuggestDays = 7;
+
+    public async Task<List<DateTimeOffset>> SuggestFreeTimesAsync(NurseType type, Gender? gender, DateTimeOffset from, bool isHome,
+        int count = 6, CancellationToken ct = default)
+    {
+        var result = new List<DateTimeOffset>();
+        var ids = await CandidatesQuery(type, gender, null).Select(n => n.Id).ToListAsync(ct);
+        if (ids.Count == 0 || count <= 0)
+        {
+            return result;
+        }
+
+        // Boshlanish: so'ralgan vaqt va hozirgi vaqtdan keyingi eng yaqin 30 daqiqalik chegara
+        var now = ClinicClock.Now;
+        var start = from > now ? from : now;
+        var startMinutes = (int)Math.Ceiling(start.TimeOfDay.TotalMinutes / SuggestStepMinutes) * SuggestStepMinutes;
+        var cursor = new DateTimeOffset(start.Date, TimeSpan.Zero).AddMinutes(startMinutes);
+        var until = new DateTimeOffset(start.Date, TimeSpan.Zero).AddDays(SuggestDays);
+
+        // Har hamshira uchun jadval, ta'til va band vaqtlar bir marta yuklanadi, keyin xotirada tekshiriladi
+        var leaves = await _uow.NurseLeaves.Query()
+            .Where(l => ids.Contains(l.NurseId) && l.FromDate <= until.Date && l.ToDate >= start.Date)
+            .ToListAsync(ct);
+        var schedules = await _uow.NurseWorkSchedules.Query()
+            .Where(w => ids.Contains(w.NurseId))
+            .ToListAsync(ct);
+        var busyByNurse = new Dictionary<int, List<BusySlot>>();
+        foreach (var id in ids)
+        {
+            busyByNurse[id] = await GetBusySlotsInternalAsync(id, ct, rangeFrom: start.AddDays(-1), rangeTo: until.AddDays(1));
+        }
+
+        var newLength = SlotLength(isHome);
+        for (var time = cursor; time < until && result.Count < count; time = time.AddMinutes(SuggestStepMinutes))
+        {
+            var date = time.Date;
+            var minute = (int)time.TimeOfDay.TotalMinutes;
+            var isoDay = ToIsoDay(time.DayOfWeek);
+
+            foreach (var id in ids)
+            {
+                if (leaves.Any(l => l.NurseId == id && date >= l.FromDate.Date && date <= l.ToDate.Date))
+                {
+                    continue;
+                }
+
+                var nurseSchedule = schedules.Where(w => w.NurseId == id).ToList();
+                int dayStart, dayEnd;
+                if (nurseSchedule.Count == 0)
+                {
+                    (dayStart, dayEnd) = (SuggestDayStartMinutes, SuggestDayEndMinutes);
+                }
+                else if (nurseSchedule.FirstOrDefault(w => w.DayOfWeek == isoDay) is { } work)
+                {
+                    (dayStart, dayEnd) = (work.StartMinutes, work.EndMinutes);
+                }
+                else
+                {
+                    continue;
+                }
+
+                if (minute < dayStart || minute + SchedulingConstants.DefaultSessionDurationMinutes > dayEnd)
+                {
+                    continue;
+                }
+
+                var overlaps = busyByNurse[id].Any(slot => time < slot.Start + SlotLength(slot.IsHome) && slot.Start < time + newLength);
+                if (!overlaps)
+                {
+                    result.Add(time);
+                    break;
+                }
+            }
+        }
+
+        return result;
+    }
+
+    /// <summary>Faol, shu turdagi (va jins berilsa - shu jinsdagi) hamshiralar.</summary>
+    private IQueryable<MedFlow.Domain.Entities.Nurse> CandidatesQuery(NurseType type, Gender? gender, IReadOnlyCollection<int>? exclude)
+    {
+        var query = _uow.Nurses.Query().Where(n => n.IsActive && n.Type == type);
+        if (gender is { } g)
+        {
+            query = query.Where(n => n.Gender == g);
+        }
+
+        if (exclude is { Count: > 0 })
+        {
+            var excluded = exclude.ToList();
+            query = query.Where(n => !excluded.Contains(n.Id));
+        }
+
+        return query;
+    }
+
+    /// <summary>Hamshiralarning bir kundagi faol tashriflari soni (bronlar + seanslar).</summary>
+    private async Task<Dictionary<int, int>> DayLoadsAsync(List<int> nurseIds, DateOnly day, CancellationToken ct)
+    {
+        var dayText = day.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+        var bookingLoads = await _uow.Bookings.Query()
+            .Where(b => nurseIds.Contains(b.NurseId) && !b.IsDeleted && b.BookingDate == dayText
+                        && StatusIdConst.ActiveBookingStatuses.Contains(b.StatusId))
+            .GroupBy(b => b.NurseId)
+            .Select(g => new { NurseId = g.Key, Count = g.Count() })
+            .ToListAsync(ct);
+
+        var dayStart = new DateTimeOffset(day.ToDateTime(TimeOnly.MinValue), TimeSpan.Zero);
+        var dayEnd = dayStart.AddDays(1);
+        var sessionLoads = await _uow.Sessions.Query()
+            .Where(s => nurseIds.Contains(s.NurseId) && s.ScheduledAt >= dayStart && s.ScheduledAt < dayEnd
+                        && (s.Status == SessionStatus.Pending || s.Status == SessionStatus.Arrived || s.Status == SessionStatus.InProgress))
+            .GroupBy(s => s.NurseId)
+            .Select(g => new { NurseId = g.Key, Count = g.Count() })
+            .ToListAsync(ct);
+
+        var loads = new Dictionary<int, int>();
+        foreach (var x in bookingLoads.Concat(sessionLoads))
+        {
+            loads[x.NurseId] = loads.GetValueOrDefault(x.NurseId) + x.Count;
+        }
+
+        return loads;
+    }
+
     public async Task<NurseDayInfo> GetDayInfoAsync(int nurseId, DateOnly day, CancellationToken ct = default)
     {
         var date = day.ToDateTime(TimeOnly.MinValue);

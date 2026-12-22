@@ -35,6 +35,7 @@ public class MaintenanceBackgroundService : BackgroundService
             {
                 await CleanPendingUploadsAsync(stoppingToken);
                 await CleanAuditLogsAsync(stoppingToken);
+                await CleanIdempotencyKeysAsync(stoppingToken);
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
@@ -49,6 +50,18 @@ public class MaintenanceBackgroundService : BackgroundService
             {
                 // shutdown
             }
+        }
+    }
+
+    // Idempotency-Key javoblari 24 soat saqlanadi: mijoz shu vaqt ichida qayta yuborsa, takror yozuv yaratilmaydi
+    private async Task CleanIdempotencyKeysAsync(CancellationToken ct)
+    {
+        using var scope = _scopeFactory.CreateScope();
+        var removed = await scope.ServiceProvider.GetRequiredService<IIdempotencyStore>()
+            .DeleteOlderThanAsync(DateTimeOffset.UtcNow.AddHours(-24), ct);
+        if (removed > 0)
+        {
+            _logger.LogInformation("Eskirgan {Count} ta Idempotency-Key o'chirildi.", removed);
         }
     }
 

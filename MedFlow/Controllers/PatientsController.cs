@@ -74,6 +74,34 @@ public class PatientsController : ApiControllerBase
         return FromStatus(result, _patients);
     }
 
+    /// <summary>Bemor akkauntidagi bemorlar: o'zi va qo'shgan oila a'zolari (bron qilishda tanlash uchun).</summary>
+    [HttpGet]
+    [Authorize(Roles = RoleGroups.Patient)]
+    public async Task<ActionResult<List<FamilyMemberDto>>> MyFamily(CancellationToken ct)
+    {
+        if (User.GetLinkedPatientId() is not { } ownerId)
+        {
+            return Forbid();
+        }
+
+        var result = await _patients.ListFamilyAsync(ownerId, ct);
+        return FromStatus(result, _patients);
+    }
+
+    /// <summary>Bemor o'z akkauntiga oila a'zosi (farzandi yoki yaqini) qo'shadi.</summary>
+    [HttpPost]
+    [Authorize(Roles = RoleGroups.Patient)]
+    public async Task<ActionResult<FamilyMemberDto>> AddFamilyMember([FromBody] AddFamilyMemberRequest request, CancellationToken ct)
+    {
+        if (User.GetLinkedPatientId() is not { } ownerId)
+        {
+            return Forbid();
+        }
+
+        var result = await _patients.AddFamilyMemberAsync(ownerId, request, ct);
+        return FromStatus(result, _patients);
+    }
+
     /// <summary>Barcha bemorlar (F.I.O. bo'yicha alifbo tartibida). Faqat Admin (hamshira faqat o'z bemorlarini ko'radi).</summary>
     [HttpGet]
     [Authorize(Roles = RoleGroups.Admin)]

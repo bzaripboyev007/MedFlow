@@ -24,6 +24,8 @@ public static class DependencyInjection
                 sp.GetRequiredService<AuthCacheInvalidationInterceptor>()));
 
         services.AddScoped<IUnitOfWork, UnitOfWork>();
+        services.AddScoped<IIdempotencyStore, IdempotencyStore>();
+        services.AddSingleton<IDistributedLock>(new PostgresDistributedLock(connectionString));
 
         return services;
     }

@@ -1,6 +1,7 @@
 using MedFlow.Application.Common;
 using MedFlow.Application.Common.Permissions;
 using MedFlow.Application.MedFlowServis.NurseAvailabilityServices;
+using MedFlow.Application.MedFlowServis.NurseAvailabilityServices.Concrete;
 using MedFlow.Application.MedFlowServis.NurseServices;
 using MedFlow.Application.MedFlowServis.NurseServices.Concrete;
 using MedFlow.Auth;
@@ -17,10 +18,12 @@ namespace MedFlow.Controllers;
 public class NursesController : ApiControllerBase
 {
     private readonly INurseService _nurses;
+    private readonly INurseAvailabilityService _availability;
 
-    public NursesController(INurseService nurses)
+    public NursesController(INurseService nurses, INurseAvailabilityService availability)
     {
         _nurses = nurses;
+        _availability = availability;
     }
 
     [HttpPost]
@@ -183,5 +186,46 @@ public class NursesController : ApiControllerBase
         }
 
         return FromStatus(result, _nurses);
+    }
+
+    /// <summary>
+    /// Bron formasi ("Istalgan bo'sh hamshira") va admin uchun: shu vaqtda bo'sh, mos hamshiralar.
+    /// Hech kim bo'sh bo'lmasa - shu tur/jinsdagi hamshiraning eng yaqin bo'sh vaqtlari (mehmon ham ko'ra oladi).
+    /// </summary>
+    [HttpGet]
+    [AllowAnonymous]
+    [EnableRateLimiting(RateLimitPolicies.PublicRead)]
+    public async Task<ActionResult<AvailableNursesDto>> Available(
+        [FromQuery] DateOnly date, [FromQuery] string? time, [FromQuery] NurseType type, [FromQuery] Gender? gender,
+        [FromQuery] string? serviceType, CancellationToken ct)
+    {
+        if (!TimeOnly.TryParseExact(time ?? string.Empty, "HH:mm", System.Globalization.CultureInfo.InvariantCulture,
+                System.Globalization.DateTimeStyles.None, out var at))
+        {
+            ModelState.AddModelError(nameof(time), "Vaqt 'HH:mm' formatida bo'lishi kerak.");
+            return ValidationProblem(ModelState);
+        }
+
+        var slot = new DateTimeOffset(date.ToDateTime(at), TimeSpan.Zero);
+        var isHome = string.Equals(serviceType, BookingConstants.ServiceTypeHome, StringComparison.OrdinalIgnoreCase);
+        var result = new AvailableNursesDto();
+
+        if (slot > ClinicClock.Now)
+        {
+            var free = await _availability.FindFreeNursesAsync(type, gender, slot, isHome, ct: ct);
+            result.Nurses = free.Select(f => new AvailableNurseItem { Id = f.Id, FullName = f.FullName }).ToList();
+        }
+
+        if (result.Nurses.Count == 0)
+        {
+            var times = await _availability.SuggestFreeTimesAsync(type, gender, slot, isHome, ct: ct);
+            result.Suggestions = times.Select(t => new SuggestedTime
+            {
+                Date = t.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture),
+                Time = t.ToString("HH:mm", System.Globalization.CultureInfo.InvariantCulture)
+            }).ToList();
+        }
+
+        return Ok(result);
     }
 }

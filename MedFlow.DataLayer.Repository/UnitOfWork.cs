@@ -74,8 +74,18 @@ public class UnitOfWork : IUnitOfWork
 
     private const long ScheduleLockKey = 7_301_202_601;
 
+    // Butun jadval - eksklyuziv (kurs yaratish, surish): shu paytda hech qanday bron yozilmaydi.
     public Task AcquireScheduleLockAsync(CancellationToken ct = default)
         => _context.Database.ExecuteSqlRawAsync($"SELECT pg_advisory_xact_lock({ScheduleLockKey})", ct);
+
+    // Bron: butun jadval qulfining "umumiy" (shared) nusxasi - bronlar bir-birini to'smaydi, faqat kursni kutadi;
+    // ustiga shu hamshiraning eksklyuziv qulfi - bitta hamshiraga ikki bron parallel yozilmaydi.
+    // Tartib doim bir xil (avval umumiy, keyin hamshira), shuning uchun o'zaro kutib qolish (deadlock) bo'lmaydi.
+    public async Task AcquireNurseScheduleLockAsync(int nurseId, CancellationToken ct = default)
+    {
+        await _context.Database.ExecuteSqlRawAsync($"SELECT pg_advisory_xact_lock_shared({ScheduleLockKey})", ct);
+        await _context.Database.ExecuteSqlInterpolatedAsync($"SELECT pg_advisory_xact_lock(hashtextextended('nurse-schedule', {(long)nurseId}))", ct);
+    }
 
     public Task AddPendingUploadAsync(string storageKey, CancellationToken ct = default)
     {

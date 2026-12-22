@@ -14,4 +14,7 @@ public static class TelegramActions
 
     /// <summary>Bekor qilishdan voz kechildi: "bcn:{bookingId}".</summary>
     public const string CancelBookingNo = "bcn";
+
+    /// <summary>Hamshira bronni qabul qildi: "bna:{bookingId}".</summary>
+    public const string NurseAcceptBooking = "bna";
 }

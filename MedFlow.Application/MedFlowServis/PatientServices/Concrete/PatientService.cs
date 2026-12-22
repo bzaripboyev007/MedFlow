@@ -301,6 +301,88 @@ public class PatientService : StatusGenericHandler, IPatientService
         return true;
     }
 
+    public async Task<List<FamilyMemberDto>> ListFamilyAsync(long ownerPatientId, CancellationToken ct = default)
+    {
+        var today = ClinicClock.Today;
+        var patients = await _uow.Patients.Query()
+            .Where(p => p.Id == ownerPatientId || p.ParentId == ownerPatientId)
+            .OrderBy(p => p.ParentId != null)
+            .ThenBy(p => p.FullName)
+            .ToListAsync(ct);
+
+        return patients.Select(p => ToFamilyMember(p, ownerPatientId, today)).ToList();
+    }
+
+    public async Task<FamilyMemberDto?> AddFamilyMemberAsync(long ownerPatientId, AddFamilyMemberRequest request, CancellationToken ct = default)
+    {
+        var fullName = request.FullName?.Trim() ?? string.Empty;
+        if (fullName.Length < 3 || fullName.Length > 200)
+        {
+            AddError("Ism va familiyani to'liq kiriting.");
+            return null;
+        }
+
+        var relation = request.Relation?.Trim().ToLowerInvariant() ?? string.Empty;
+        if (relation != BookingConstants.RelationChild && relation != BookingConstants.RelationRelative)
+        {
+            AddError("Kimingizligini tanlang: farzandim yoki yaqinim.");
+            return null;
+        }
+
+        if (BirthDateRules.Validate(request.BirthDate) is { } birthError)
+        {
+            AddError(birthError);
+            return null;
+        }
+
+        if (request.Allergies is { Length: > 1000 })
+        {
+            AddError("Allergiya matni juda uzun.");
+            return null;
+        }
+
+        var owner = await _uow.Patients.GetByIdAsync(ownerPatientId, ct);
+        if (owner is null)
+        {
+            AddError("Akkaunt egasining bemor kartasi topilmadi.");
+            return null;
+        }
+
+        var count = await _uow.Patients.Query().CountAsync(p => p.ParentId == ownerPatientId, ct);
+        if (count >= BookingConstants.MaxFamilyMembers)
+        {
+            AddError($"Bitta akkauntga {BookingConstants.MaxFamilyMembers} tagacha oila a'zosi qo'shiladi.");
+            return null;
+        }
+
+        var member = new Patient
+        {
+            FullName = fullName,
+            BirthDate = request.BirthDate.Date,
+            // Telegram'i yo'q bola yoki buvi uchun xabarlar akkaunt egasiga boradi
+            Phone = owner.Phone,
+            ParentId = owner.Id,
+            Relation = relation,
+            Allergies = string.IsNullOrWhiteSpace(request.Allergies) ? null : request.Allergies.Trim(),
+            CreatedAt = DateTimeOffset.UtcNow
+        };
+        member.IsChild = member.IsMinorOn(ClinicClock.Today);
+
+        await _uow.Patients.AddAsync(member, ct);
+        await _uow.SaveChangesAsync(ct);
+
+        return ToFamilyMember(member, ownerPatientId, ClinicClock.Today);
+    }
+
+    private static FamilyMemberDto ToFamilyMember(Patient p, long ownerPatientId, DateOnly today) => new()
+    {
+        Id = p.Id,
+        FullName = p.FullName,
+        BirthDate = p.BirthDate,
+        Relation = p.Id == ownerPatientId ? "self" : (p.Relation ?? (p.IsChild ? BookingConstants.RelationChild : BookingConstants.RelationRelative)),
+        IsMinor = p.IsMinorOn(today)
+    };
+
     public async Task<bool> IsSelfOrChildAsync(long callerPatientId, long targetPatientId, CancellationToken ct = default)
     {
         if (callerPatientId == targetPatientId) return true;

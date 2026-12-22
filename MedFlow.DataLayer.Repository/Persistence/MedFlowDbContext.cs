@@ -33,6 +33,7 @@ public class MedFlowDbContext : DbContext
     public DbSet<AuditLog> AuditLogs => Set<AuditLog>();
     public DbSet<JobRun> JobRuns => Set<JobRun>();
     public DbSet<PendingUpload> PendingUploads => Set<PendingUpload>();
+    public DbSet<IdempotencyRecord> IdempotencyRecords => Set<IdempotencyRecord>();
     public DbSet<NurseFeedback> NurseFeedbacks => Set<NurseFeedback>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)

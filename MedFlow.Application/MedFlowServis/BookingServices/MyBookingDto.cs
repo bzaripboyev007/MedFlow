@@ -20,10 +20,25 @@ public class GetListBronDto : BaseListDto<long>, ILinkToEntity<Booking>, IHaveSt
     public string BookingTime { get; set; } = null!;
     public int NurseId { get; set; }
     public long? ConvertedCourseId { get; set; }
+
+    /// <summary>Hamshira biriktirilgan vaqt (UTC). Shundan 10 daqiqa ichida "Qabul qildim" bosilishi kerak.</summary>
+    public DateTimeOffset? NurseAssignedAt { get; set; }
+
+    /// <summary>Hamshira "Qabul qildim" bosgan vaqt (UTC). Null - hali tasdiqlamagan.</summary>
+    public DateTimeOffset? NurseConfirmedAt { get; set; }
+
+    /// <summary>Admin boshqa hamshiraga o'tkazgandagi sabab.</summary>
+    public string? ReassignReason { get; set; }
+
+    /// <summary>Akkauntdagi qaysi bemor kartasi uchun (oila a'zosi). Eski bronlarda null.</summary>
+    public long? PatientId { get; set; }
     public string NurseName { get; set; } = null!;
     public decimal TotalPrice { get; set; }
     /// <summary>"home" yoki "clinic".</summary>
     public string ServiceType { get; set; } = null!;
+
+    /// <summary>"adult" yoki "child" - admin bronni boshqa hamshiraga o'tkazganda mos turdagi hamshira tanlanadi.</summary>
+    public string PatientType { get; set; } = null!;
     public int StatusId { get; set; }
 
     /// <summary>Holat nomi ADM.ENUM_STATUS spravochnigidan (NAME_UZ): "Yangi", "Jarayonda", ...</summary>

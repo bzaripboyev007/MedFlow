@@ -3,6 +3,7 @@ using MedFlow.Application.MedFlowServis.PatientServices.Concrete;
 using MedFlow.Application.MedFlowServis.PaymentServices;
 using MedFlow.Application.MedFlowServis.PaymentServices.Concrete;
 using MedFlow.Auth;
+using MedFlow.Filters;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
@@ -23,6 +24,7 @@ public class PaymentsController : ApiControllerBase
 
     [HttpPost("{courseId:long}")]
     [Authorize(Policy = PermissionCode.PaymentCreate)]
+    [Idempotent]
     public async Task<ActionResult<PaymentDto>> CreateForCourse(long courseId, [FromBody] CreatePaymentRequest request, CancellationToken ct)
     {
         var result = await _payments.CreateForCourseAsync(courseId, request.Method, ct);

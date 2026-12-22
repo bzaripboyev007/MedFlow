@@ -1,0 +1,15 @@
+**/bin/
+**/obj/
+.vs/
+.git/
+.github/
+.claude/
+.env
+*.user
+*.log
+**/logs/
+**/uploads/
+tools/
+docs/
+*.md
+MedFlow.Tests/

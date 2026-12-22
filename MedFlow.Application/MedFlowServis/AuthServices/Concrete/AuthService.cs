@@ -5,6 +5,7 @@ using MedFlow.Application.MedFlowServis.OtpServices.Concrete;
 using MedFlow.Domain.Entities;
 using MedFlow.Domain.Enums;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
 using StatusGeneric;
 
 namespace MedFlow.Application.MedFlowServis.AuthServices.Concrete;
@@ -15,17 +16,20 @@ public class AuthService : StatusGenericHandler, IAuthService
     private readonly IPasswordHasher _passwordHasher;
     private readonly IJwtTokenService _jwtTokenService;
     private readonly IOtpService _otpService;
+    private readonly IOptions<TelegramOptions> _telegram;
 
     public AuthService(
         IUnitOfWork uow,
         IPasswordHasher passwordHasher,
         IJwtTokenService jwtTokenService,
-        IOtpService otpService)
+        IOtpService otpService,
+        IOptions<TelegramOptions> telegram)
     {
         _uow = uow;
         _passwordHasher = passwordHasher;
         _jwtTokenService = jwtTokenService;
         _otpService = otpService;
+        _telegram = telegram;
     }
 
     public async Task<AuthResultDto?> RegisterPatientAsync(RegisterPatientRequest request, CancellationToken ct = default)
@@ -264,6 +268,62 @@ public class AuthService : StatusGenericHandler, IAuthService
 
         user.FailedLoginCount = 0;
         user.LockedUntil = null;
+        user.LastLoginAt = DateTimeOffset.UtcNow;
+        user.SecurityStamp ??= UserPasswordReset.NewSecurityStamp();
+        _uow.Users.Update(user);
+        await _uow.SaveChangesAsync(ct);
+
+        return await IssueTokensAsync(user, ct);
+    }
+
+    /// <summary>
+    /// Telegram Mini App ichidan parolsiz kirish. initData imzosi bot tokeni bilan tekshiriladi, Telegram
+    /// foydalanuvchisi botda ulashgan raqam (TELEGRAM_LINKS) orqali MedFlow hisobi topiladi. Bu parolni OTP bilan
+    /// tiklash bilan bir xil darajada: ikkalasi ham shu Telegram akkauntiga egalik qilishga tayanadi.
+    /// </summary>
+    public const string TelegramNurseOnlyMessage = "MedFlow Mini App faqat hamshiralar uchun. Bu raqam hamshira hisobiga tegishli emas.";
+
+    private static bool IsNurseRole(UserRole role) => role is UserRole.AdultNurse or UserRole.PediatricNurse;
+
+    public async Task<AuthResultDto?> TelegramLoginAsync(TelegramLoginRequest request, CancellationToken ct = default)
+    {
+        var telegramUserId = TelegramInitData.Validate(request.InitData, _telegram.Value.BotToken, DateTimeOffset.UtcNow);
+        if (telegramUserId is null)
+        {
+            AddError("Telegram ma'lumoti tasdiqlanmadi. Ilovani bot orqali qaytadan oching.");
+            return null;
+        }
+
+        // Shaxsiy chatda chat id = foydalanuvchi id: bog'lanish botdagi /start orqali yozilgan.
+        var link = await _uow.TelegramLinks.Query().AsNoTracking().FirstOrDefaultAsync(l => l.ChatId == telegramUserId, ct);
+        if (link is null)
+        {
+            AddError("Telegram raqamingiz hali ulanmagan. Botda /start bosib, raqamingizni ulashing.");
+            return null;
+        }
+
+        var phoneForms = PhoneNumberNormalizer.StorageForms(link.PhoneNumber);
+        var user = await _uow.Users.Query().FirstOrDefaultAsync(u => phoneForms.Contains(u.PhoneNumber), ct);
+        // Mini App faqat hamshiralar uchun: bemor, admin va boshqalar sayt orqali parol bilan kiradi.
+        if (user is null || !IsNurseRole(user.Role))
+        {
+            AddError(TelegramNurseOnlyMessage);
+            return null;
+        }
+
+        if (user.LockedUntil is { } lockedUntil && lockedUntil > DateTimeOffset.UtcNow)
+        {
+            var minutesLeft = (int)Math.Ceiling((lockedUntil - DateTimeOffset.UtcNow).TotalMinutes);
+            AddError($"Hisob vaqtincha bloklangan. {minutesLeft} daqiqadan keyin qayta urinib ko'ring.");
+            return null;
+        }
+
+        if (!await IsAccountActiveAsync(user, ct))
+        {
+            AddError("Hisob faolsizlantirilgan. Administratorga murojaat qiling.");
+            return null;
+        }
+
         user.LastLoginAt = DateTimeOffset.UtcNow;
         user.SecurityStamp ??= UserPasswordReset.NewSecurityStamp();
         _uow.Users.Update(user);

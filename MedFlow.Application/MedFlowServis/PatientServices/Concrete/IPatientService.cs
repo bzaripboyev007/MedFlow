@@ -15,6 +15,12 @@ public interface IPatientService : IStatusGeneric
     Task<bool> ChangePasswordAsync(long patientId, string newPassword, CancellationToken ct = default);
 
     /// <summary>Resurs darajasidagi RBAC uchun: targetPatientId - callerPatientId'ning o'zimi yoki farzandimi.</summary>
+    /// <summary>Akkaunt egasi va unga qo'shilgan oila a'zolari (egasi birinchi).</summary>
+    Task<List<FamilyMemberDto>> ListFamilyAsync(long ownerPatientId, CancellationToken ct = default);
+
+    /// <summary>Akkauntga oila a'zosi qo'shadi: telefon egasiniki, kartasi alohida.</summary>
+    Task<FamilyMemberDto?> AddFamilyMemberAsync(long ownerPatientId, AddFamilyMemberRequest request, CancellationToken ct = default);
+
     Task<bool> IsSelfOrChildAsync(long callerPatientId, long targetPatientId, CancellationToken ct = default);
 
     /// <summary>Hamshira shu bemorga biriktirilganmi (bemorning birorta kursida asosiy hamshira yoki seans hamshirasi).</summary>

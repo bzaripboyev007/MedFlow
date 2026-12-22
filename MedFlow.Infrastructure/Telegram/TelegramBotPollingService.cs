@@ -8,6 +8,7 @@ using MedFlow.Application.MedFlowServis.FeedbackServices.Concrete;
 using MedFlow.Application.MedFlowServis.BookingServices.Concrete;
 using MedFlow.Application.MedFlowServis.SessionServices.Concrete;
 using MedFlow.Domain.Entities;
+using MedFlow.Domain.Enums;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -25,20 +26,34 @@ public class TelegramBotPollingService : BackgroundService
 {
     private readonly IHttpClientFactory _httpClientFactory;
     private readonly IServiceScopeFactory _scopeFactory;
+    private readonly IDistributedLock _lock;
     private readonly ILogger<TelegramBotPollingService> _logger;
     private readonly string? _botToken;
+    private readonly string? _miniAppUrl;
     private long _offset;
 
     public TelegramBotPollingService(
         IHttpClientFactory httpClientFactory,
         IServiceScopeFactory scopeFactory,
         IConfiguration configuration,
+        IDistributedLock distributedLock,
         ILogger<TelegramBotPollingService> logger)
     {
+        _lock = distributedLock;
         _httpClientFactory = httpClientFactory;
         _scopeFactory = scopeFactory;
         _logger = logger;
         _botToken = configuration["Telegram:BotToken"];
+
+        // Telegram Mini App'ni faqat HTTPS manzildan ochadi: boshqa manzil bo'lsa tugmalarni umuman chiqarmaymiz.
+        var miniAppUrl = configuration["Telegram:MiniAppUrl"];
+        _miniAppUrl = Uri.TryCreate(miniAppUrl, UriKind.Absolute, out var uri) && uri.Scheme == Uri.UriSchemeHttps
+            ? miniAppUrl
+            : null;
+        if (!string.IsNullOrWhiteSpace(miniAppUrl) && _miniAppUrl is null)
+        {
+            _logger.LogWarning("Telegram:MiniAppUrl HTTPS emas - Mini App tugmasi qo'shilmadi.");
+        }
     }
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
@@ -51,33 +66,88 @@ public class TelegramBotPollingService : BackgroundService
 
         var http = _httpClientFactory.CreateClient(nameof(TelegramBotPollingService));
 
-        _logger.LogInformation("Telegram bot polling boshlandi.");
-
-        while (!stoppingToken.IsCancellationRequested)
+        // Bitta bot tokeni bilan faqat bitta jarayon getUpdates qila oladi (aks holda Telegram 409 beradi
+        // va yangilanishlar nusxalar orasida bo'linib ketadi). API bir nechta nusxada ishlasa, qulfni olgan
+        // nusxa tinglaydi, qolganlari kutib turadi va u to'xtasa o'rnini egallaydi.
+        IHeldLock? held = null;
+        try
         {
-            try
+            while (!stoppingToken.IsCancellationRequested)
             {
-                var url = $"https://api.telegram.org/bot{_botToken}/getUpdates?offset={_offset}&timeout=30";
-                var response = await http.GetFromJsonAsync<TelegramUpdatesResponse>(url, stoppingToken);
-
-                if (response?.Result is null || response.Result.Count == 0)
-                    continue;
-
-                foreach (var update in response.Result)
+                if (held is null || !await held.IsHeldAsync(stoppingToken))
                 {
-                    _offset = update.UpdateId + 1;
-                    await HandleUpdateAsync(http, update, stoppingToken);
+                    if (held is not null)
+                    {
+                        await held.DisposeAsync();
+                        _logger.LogWarning("Telegram polling qulfi yo'qoldi (baza ulanishi uzildi).");
+                    }
+
+                    held = await TryAcquirePollingLockAsync(stoppingToken);
+                    if (held is null)
+                    {
+                        await Task.Delay(LockRetryInterval, stoppingToken).ContinueWith(_ => { });
+                        continue;
+                    }
+
+                    _logger.LogInformation("Telegram bot polling boshlandi.");
+                    await SetMenuButtonAsync(http, stoppingToken);
                 }
+
+                await PollOnceAsync(http, stoppingToken);
             }
-            catch (OperationCanceledException)
+        }
+        finally
+        {
+            if (held is not null) await held.DisposeAsync();
+        }
+    }
+
+    private static readonly TimeSpan LockRetryInterval = TimeSpan.FromSeconds(60);
+    private bool _lockBusyLogged;
+
+    private async Task<IHeldLock?> TryAcquirePollingLockAsync(CancellationToken ct)
+    {
+        try
+        {
+            var held = await _lock.TryAcquireAsync("telegram-bot-polling", ct);
+            if (held is null && !_lockBusyLogged)
             {
-                // Ilova to'xtatilmoqda - kutilgan holat.
+                _logger.LogInformation("Telegram polling boshqa API nusxasida ishlayapti - bu nusxa kutib turadi.");
+                _lockBusyLogged = true;
             }
-            catch (Exception ex)
+            return held;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _logger.LogWarning(ex, "Telegram polling qulfini olib bo'lmadi (baza ishlamayaptimi?).");
+            return null;
+        }
+    }
+
+    private async Task PollOnceAsync(HttpClient http, CancellationToken stoppingToken)
+    {
+        try
+        {
+            var url = $"https://api.telegram.org/bot{_botToken}/getUpdates?offset={_offset}&timeout=30";
+            var response = await http.GetFromJsonAsync<TelegramUpdatesResponse>(url, stoppingToken);
+
+            if (response?.Result is null || response.Result.Count == 0)
+                return;
+
+            foreach (var update in response.Result)
             {
-                _logger.LogError(ex, "Telegram getUpdates so'rovida xatolik. 5 soniyadan keyin qayta urinamiz.");
-                await Task.Delay(TimeSpan.FromSeconds(5), stoppingToken).ContinueWith(_ => { });
+                _offset = update.UpdateId + 1;
+                await HandleUpdateAsync(http, update, stoppingToken);
             }
+        }
+        catch (OperationCanceledException)
+        {
+            // Ilova to'xtatilmoqda - kutilgan holat.
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Telegram getUpdates so'rovida xatolik. 5 soniyadan keyin qayta urinamiz.");
+            await Task.Delay(TimeSpan.FromSeconds(5), stoppingToken).ContinueWith(_ => { });
         }
     }
 
@@ -118,8 +188,104 @@ public class TelegramBotPollingService : BackgroundService
 
         if (string.Equals(message.Text?.Trim(), "/start", StringComparison.OrdinalIgnoreCase))
         {
+            // Mini App faqat hamshiralar uchun: raqami ulangan hamshiraga darhol uni ochish tugmasini beramiz.
+            if (_miniAppUrl is not null && await IsNurseChatAsync(chatId, ct))
+            {
+                await SetChatMenuButtonAsync(http, chatId, true, ct);
+                await SendOpenAppAsync(http, chatId, "👋 Xush kelibsiz! Hamshira panelini shu yerning o'zida ochishingiz mumkin:", ct);
+                return;
+            }
+
             await SendRequestContactPromptAsync(http, chatId, ct);
         }
+    }
+
+    private static readonly UserRole[] NurseRoles = { UserRole.AdultNurse, UserRole.PediatricNurse };
+
+    /// <summary>Bu chatga ulangan raqam hamshira hisobiga tegishlimi (Mini App faqat hamshiralar uchun).</summary>
+    private async Task<bool> IsNurseChatAsync(long chatId, CancellationToken ct)
+    {
+        using var scope = _scopeFactory.CreateScope();
+        var uow = scope.ServiceProvider.GetRequiredService<IUnitOfWork>();
+        var phone = await uow.TelegramLinks.Query().Where(l => l.ChatId == chatId).Select(l => l.PhoneNumber).FirstOrDefaultAsync(ct);
+        if (phone is null) return false;
+
+        var forms = PhoneNumberNormalizer.StorageForms(phone);
+        return await uow.Users.Query().AnyAsync(u => forms.Contains(u.PhoneNumber) && NurseRoles.Contains(u.Role), ct);
+    }
+
+    /// <summary>
+    /// Menyu tugmasi: hamma uchun odatiy menyu (bemorlarga Mini App ko'rinmaydi), raqami ulangan har bir
+    /// hamshira chatida esa "MedFlow" tugmasi Mini App'ni ochadi. Manzil sozlanmagan bo'lsa hamshiralarda ham
+    /// odatiy menyu qaytariladi (tunnel manzili o'zgarganda eski, ishlamaydigan havola qolib ketmasin).
+    /// </summary>
+    private async Task SetMenuButtonAsync(HttpClient http, CancellationToken ct)
+    {
+        await PostMenuButtonAsync(http, null, new { type = "default" }, ct);
+
+        try
+        {
+            using var scope = _scopeFactory.CreateScope();
+            var uow = scope.ServiceProvider.GetRequiredService<IUnitOfWork>();
+            var nursePhones = await uow.Users.Query().Where(u => NurseRoles.Contains(u.Role)).Select(u => u.PhoneNumber).ToListAsync(ct);
+            var normalized = nursePhones.Select(PhoneNumberNormalizer.Normalize).Where(p => p.Length > 0).Distinct().ToList();
+            var chats = await uow.TelegramLinks.Query().Where(l => normalized.Contains(l.PhoneNumber)).Select(l => l.ChatId).ToListAsync(ct);
+
+            foreach (var chatId in chats)
+            {
+                await SetChatMenuButtonAsync(http, chatId, true, ct);
+            }
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _logger.LogWarning(ex, "Hamshiralar chatiga Mini App tugmasini o'rnatib bo'lmadi.");
+        }
+    }
+
+    /// <summary>Bitta chat uchun menyu tugmasi: hamshira bo'lsa (va manzil bor bo'lsa) Mini App, aks holda odatiy.</summary>
+    private Task SetChatMenuButtonAsync(HttpClient http, long chatId, bool isNurse, CancellationToken ct)
+    {
+        object menuButton = isNurse && _miniAppUrl is not null
+            ? new { type = "web_app", text = "MedFlow", web_app = new { url = _miniAppUrl } }
+            : new { type = "default" };
+        return PostMenuButtonAsync(http, chatId, menuButton, ct);
+    }
+
+    private async Task PostMenuButtonAsync(HttpClient http, long? chatId, object menuButton, CancellationToken ct)
+    {
+        try
+        {
+            object payload = chatId is null
+                ? new { menu_button = menuButton }
+                : new { chat_id = chatId.Value, menu_button = menuButton };
+            var response = await http.PostAsJsonAsync($"https://api.telegram.org/bot{_botToken}/setChatMenuButton", payload, ct);
+            if (!response.IsSuccessStatusCode)
+            {
+                _logger.LogWarning("Telegram menyu tugmasini o'rnatib bo'lmadi: {Status}", (int)response.StatusCode);
+            }
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _logger.LogWarning(ex, "Telegram menyu tugmasini o'rnatib bo'lmadi.");
+        }
+    }
+
+    private async Task SendOpenAppAsync(HttpClient http, long chatId, string text, CancellationToken ct)
+    {
+        var payload = new
+        {
+            chat_id = chatId,
+            text,
+            reply_markup = new
+            {
+                inline_keyboard = new[]
+                {
+                    new[] { new { text = "🩺 MedFlow'ni ochish", web_app = new { url = _miniAppUrl } } }
+                }
+            }
+        };
+
+        await http.PostAsJsonAsync($"https://api.telegram.org/bot{_botToken}/sendMessage", payload, ct);
     }
 
     private async Task SendRequestContactPromptAsync(HttpClient http, long chatId, CancellationToken ct)
@@ -218,6 +384,14 @@ public class TelegramBotPollingService : BackgroundService
             $"✅ Raqamingiz ({phoneNumber}) ulandi! Endi MedFlow'da ro'yxatdan o'tish/kirish paytida tasdiqlash kodini shu chatga yuboramiz.",
             ct,
             removeKeyboard: true);
+
+        // Mini App faqat hamshiralarga: bemor chatida menyu odatiy holga qaytadi
+        var isNurse = await IsNurseChatAsync(chatId, ct);
+        await SetChatMenuButtonAsync(http, chatId, isNurse, ct);
+        if (isNurse && _miniAppUrl is not null)
+        {
+            await SendOpenAppAsync(http, chatId, "Hamshira panelini Telegram ichida ochish uchun tugmani bosing:", ct);
+        }
     }
 
     /// <summary>
@@ -275,6 +449,11 @@ public class TelegramBotPollingService : BackgroundService
                     case TelegramActions.CancelBookingYes:
                         answer = await sp.GetRequiredService<IBookingService>()
                             .PatientCancelFromTelegramAsync(id, chatId.Value, ct);
+                        break;
+
+                    case TelegramActions.NurseAcceptBooking:
+                        answer = await sp.GetRequiredService<IBookingService>()
+                            .NurseConfirmFromTelegramAsync(id, chatId.Value, ct);
                         break;
 
                     case TelegramActions.CancelBookingNo:

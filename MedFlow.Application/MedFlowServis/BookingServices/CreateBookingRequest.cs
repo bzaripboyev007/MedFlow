@@ -13,7 +13,17 @@ public class CreateBookingRequest
 
     public string? Address { get; set; }
     public string? Landmark { get; set; }
-    public int NurseId { get; set; }
+    /// <summary>Tanlangan hamshira. Berilmasa (null yoki 0) - tizim shu vaqtda bo'sh, mos hamshirani o'zi biriktiradi.</summary>
+    public int? NurseId { get; set; }
+
+    /// <summary>Avtomatik tanlashda hamshira jinsi (berilmasa - farqi yo'q).</summary>
+    public MedFlow.Domain.Enums.Gender? NurseGender { get; set; }
+
+    /// <summary>
+    /// Akkauntdagi qaysi bemor uchun (o'zi yoki oila a'zosi). Berilsa, ism va bemor toifasi (bola/katta)
+    /// shu kartadan olinadi. Faqat akkaunt egasi o'z oilasidagi kartani tanlay oladi (controller tekshiradi).
+    /// </summary>
+    public long? PatientId { get; set; }
 
     /// <summary>"yyyy-MM-dd".</summary>
     public string BookingDate { get; set; } = null!;

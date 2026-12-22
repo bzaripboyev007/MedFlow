@@ -3,7 +3,9 @@ using MedFlow.Application.Common.Permissions;
 using MedFlow.Application.MedFlowServis.BookingServices;
 using MedFlow.Application.MedFlowServis.BookingServices.Concrete;
 using MedFlow.Application.MedFlowServis.CourseServices;
+using MedFlow.Application.MedFlowServis.PatientServices.Concrete;
 using MedFlow.Auth;
+using MedFlow.Filters;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
@@ -16,17 +18,30 @@ public class BookingsController : ApiControllerBase
 {
     private readonly IBookingService _bookings;
 
-    public BookingsController(IBookingService bookings)
+    private readonly IPatientService _patients;
+
+    public BookingsController(IBookingService bookings, IPatientService patients)
     {
         _bookings = bookings;
+        _patients = patients;
     }
 
     /// <summary>Onlayn bron so'rovi - ro'yxatdan o'tmagan mehmon ham yubora oladi.</summary>
     [HttpPost]
     [AllowAnonymous]
     [EnableRateLimiting(RateLimitPolicies.PublicBooking)]
+    [Idempotent]
     public async Task<ActionResult<BookingDto>> Create([FromBody] CreateBookingRequest request, CancellationToken ct)
     {
+        // Oila a'zosi kartasini faqat akkaunt egasi (yoki admin) tanlay oladi: aks holda begona bemorning
+        // kartasiga (ismi, yoshi) bron yozib olish mumkin bo'lardi.
+        if (request.PatientId is { } patientId && !User.IsInRole("Admin")
+            && !(User.IsPatient() && User.GetLinkedPatientId() is { } ownerId
+                 && await _patients.IsSelfOrChildAsync(ownerId, patientId, ct)))
+        {
+            return Forbid();
+        }
+
         var result = await _bookings.CreateAsync(request, ct);
         if (!_bookings.IsValid)
         {
@@ -169,7 +184,43 @@ public class BookingsController : ApiControllerBase
             return Forbid();
         }
 
+        // Bronni faqat unga biriktirilgan hamshira yakunlaydi - admin ham, boshqa hamshira ham emas.
+        // Hamshira ishni davom ettira olmasa, admin bronni Reassign bilan boshqa hamshiraga o'tkazadi.
+        if (request.StatusId == StatusIdConst.FINISHED && existing!.StatusId != StatusIdConst.FINISHED
+            && !(User.IsNurse() && User.GetLinkedNurseId() == existing.NurseId))
+        {
+            ModelState.AddModelError(nameof(request.StatusId),
+                "Bronni faqat unga biriktirilgan hamshira yakunlaydi. Kerak bo'lsa, bronni boshqa hamshiraga o'tkazing.");
+            return ValidationProblem(ModelState);
+        }
+
         var result = await _bookings.UpdateStatusAsync(id, request.StatusId, User.IsInRole("Admin"), ct);
+        return FromStatus(result, _bookings);
+    }
+
+    /// <summary>
+    /// Hamshira bronni qabul qildi ("Qabul qildim"). Faqat shu bronga hozir biriktirilgan hamshira.
+    /// 10 daqiqa ichida bosilmasa, bron boshqa bo'sh hamshiraga o'tadi.
+    /// </summary>
+    [HttpPost("{id:long}")]
+    [Authorize(Policy = PermissionCode.BookingUpdateStatus)]
+    public async Task<ActionResult<BookingDto>> NurseConfirm(long id, CancellationToken ct)
+    {
+        if (!User.IsNurse() || User.GetLinkedNurseId() is not { } nurseId)
+        {
+            return Forbid();
+        }
+
+        var result = await _bookings.NurseConfirmAsync(id, nurseId, ct);
+        return FromStatus(result, _bookings);
+    }
+
+    /// <summary>Admin bronni sabab bilan boshqa hamshiraga o'tkazadi (hamshira ishni davom ettira olmasa).</summary>
+    [HttpPost("{id:long}")]
+    [Authorize(Roles = RoleGroups.Admin)]
+    public async Task<ActionResult<BookingDto>> Reassign(long id, [FromBody] ReassignBookingRequest request, CancellationToken ct)
+    {
+        var result = await _bookings.ReassignAsync(id, request.NurseId, request.Reason, ct);
         return FromStatus(result, _bookings);
     }
 
@@ -227,6 +278,7 @@ public class BookingsController : ApiControllerBase
     /// <summary>Bron bo'yicha pul qabul qilish. Kassir (dorixonachi) yoki admin.</summary>
     [HttpPost("{id:long}")]
     [Authorize(Policy = PermissionCode.PaymentCreate)]
+    [Idempotent]
     public async Task<ActionResult<GetListBronDto>> ReceivePayment(long id, [FromBody] ReceiveBookingPaymentRequest request, CancellationToken ct)
     {
         var result = await _bookings.ReceivePaymentAsync(id, request, User.GetUserId(), ct);

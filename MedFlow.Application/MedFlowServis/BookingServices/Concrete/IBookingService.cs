@@ -26,6 +26,24 @@ public interface IBookingService : IStatusGeneric
     Task<BookingDto?> GetByIdAsync(long id, CancellationToken ct = default);
     Task<BookingDto?> UpdateStatusAsync(long id, int? statusId, bool allowAnyTransition = false, CancellationToken ct = default);
 
+    /// <summary>
+    /// Hamshira "Qabul qildim" bosdi. Faqat shu bronga hozir biriktirilgan hamshira (nurseId) tasdiqlay oladi;
+    /// bron boshqasiga o'tkazilgan bo'lsa - rad etiladi. Ikkinchi bosish hech narsani o'zgartirmaydi.
+    /// </summary>
+    Task<BookingDto?> NurseConfirmAsync(long bookingId, int nurseId, CancellationToken ct = default);
+
+    /// <summary>Telegram'dagi "Qabul qildim" tugmasi: chat egasi shu bronning hamshirasi bo'lsagina. Qaytaradi - javob matni.</summary>
+    Task<string> NurseConfirmFromTelegramAsync(long bookingId, long chatId, CancellationToken ct = default);
+
+    /// <summary>Admin bronni sabab bilan boshqa (bo'sh, mos) hamshiraga o'tkazadi. Yakunlash huquqi yangi hamshiraga o'tadi.</summary>
+    Task<BookingDto?> ReassignAsync(long bookingId, int newNurseId, string? reason, CancellationToken ct = default);
+
+    /// <summary>
+    /// 10 daqiqada qabul qilinmagan "Yangi" bronlarni boshqa bo'sh hamshiraga o'tkazadi (background service chaqiradi).
+    /// Qaytaradi - nechta bron o'tkazildi.
+    /// </summary>
+    Task<int> ReassignUnconfirmedAsync(CancellationToken ct = default);
+
     /// <summary>Berilgan kun ("yyyy-MM-dd") tushumi. Bekor qilingan bronlar hisobga kirmaydi. Sana berilmasa - bugun.</summary>
     Task<BookingRevenueDto?> GetRevenueAsync(string? date, CancellationToken ct = default);
 

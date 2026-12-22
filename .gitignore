@@ -25,3 +25,8 @@ logs/
 
 # Docker muhit parollari
 .env
+
+# Baza zaxiralari (tools/backup) va arxivlar - ichida bemor ma'lumoti
+*.dump
+*.backup
+*.zip

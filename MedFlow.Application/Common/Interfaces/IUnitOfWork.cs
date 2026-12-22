@@ -44,6 +44,13 @@ public interface IUnitOfWork
     Task AcquireScheduleLockAsync(CancellationToken ct = default);
 
     /// <summary>
+    /// Bitta hamshiraning jadvaliga yozish qulfi (bron yaratish). Har xil hamshiralarga bronlar parallel o'tadi,
+    /// bitta hamshiraga - navbat bilan. Butun jadval qulfi (<see cref="AcquireScheduleLockAsync"/>, kurslar)
+    /// ushlanganda kutadi - kurs bir nechta hamshirani tekshirib tanlaydi.
+    /// </summary>
+    Task AcquireNurseScheduleLockAsync(int nurseId, CancellationToken ct = default);
+
+    /// <summary>
     /// Bitta yozuv (masalan, bron to'lovi) uchun tranzaksiya qulfi: shu (scope, id) bilan parallel
     /// ishlayotgan ikkinchi so'rov birinchisi tugaguncha kutadi. Faqat ExecuteInTransactionAsync ichida.
     /// </summary>
