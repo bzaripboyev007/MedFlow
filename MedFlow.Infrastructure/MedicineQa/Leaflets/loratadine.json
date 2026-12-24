@@ -1,0 +1,24 @@
+{
+  "id": "loratadine",
+  "title": "LORATADINE - loratadine tablet, 10 mg (Preferred Pharmaceuticals Inc.)",
+  "revised": "2026-05",
+  "sourceUrl": "https://dailymed.nlm.nih.gov/dailymed/fda/fdaDrugXsl.cfm?setid=c6144a33-6b33-4aca-86e5-a3f688b8b317&type=display",
+  "form": "tablet",
+  "strengthMg": 10,
+  "aliases": [ "loratadin", "loratadine", "лоратадин" ],
+  "sections": [
+    { "title": "Active ingredient", "text": "Loratadine 10 mg" },
+    { "title": "Purpose", "text": "Antihistamine" },
+    { "title": "Uses", "text": "temporarily relieves these symptoms due to hay fever or other upper respiratory allergies:\n- runny nose\n- sneezing\n- itchy, water eyes\n- itching of the nose or throat" },
+    { "title": "Do not use", "text": "if you have ever had an allergic reaction to this product or any of its ingredients" },
+    { "title": "Ask a doctor before use if", "text": "you have liver or kidney disease. Your doctor should determine if you need a different dose." },
+    { "title": "When using this product", "text": "do not take more than directed. Taking more than directed may cause drowsiness." },
+    { "title": "Stop use and ask a doctor if", "text": "an allergic reaction to this product occurs. Seek medical help right away." },
+    { "title": "If pregnant or breast-feeding", "text": "ask a health professional before use" },
+    { "title": "Keep out of reach of children", "text": "In case of overdose, get medical help or contact a Poison Control Center right away." },
+    { "title": "Directions", "text": "- adults and children 6 years and over: 1 tablet daily; not more than 1 tablet in 24 hours\n- children under 6 years of age: ask a doctor\n- consumers with liver or kidney disease: ask a doctor" },
+    { "title": "Other information", "text": "Tamper-evident: do not use if foil seal under cap, printed with \"SEALED for YOUR PROTECTION\" is missing, open or broken\nBlister Foil Units safety sealed: do not use if the individual blister unit is open or torn" },
+    { "title": "Storage", "text": "store between 20º to 25ºC (68º to 77ºF)" },
+    { "title": "Inactive ingredients", "text": "Lactose monohydrate, magnesium stearate, sodium starch glycolate and starch maize pregelatinized" }
+  ]
+}

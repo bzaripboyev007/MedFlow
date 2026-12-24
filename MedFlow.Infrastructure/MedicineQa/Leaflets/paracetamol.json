@@ -1,0 +1,25 @@
+{
+  "id": "paracetamol",
+  "title": "ACETAMINOPHEN - acetaminophen caplet, 500 mg extra strength tablet (HealthRight Products, LLC)",
+  "revised": "2020-07",
+  "sourceUrl": "https://dailymed.nlm.nih.gov/dailymed/fda/fdaDrugXsl.cfm?setid=8f78bece-25fa-4a42-90f0-c899e6644d54&type=display",
+  "form": "tablet",
+  "strengthMg": 500,
+  "aliases": [ "paratsetamol", "paracetamol", "acetaminophen", "парацетамол", "ацетаминофен" ],
+  "sections": [
+    { "title": "Active ingredient", "text": "Acetaminophen USP 500 mg" },
+    { "title": "Purpose", "text": "Pain reliever/fever reducer" },
+    { "title": "Uses", "text": "temporarily relieves minor aches and pains due to\n- headache\n- tooth pain\n- backache\n- PMS and menstrual cramps\n- temporarily reduces fever\n- minor arthritis\n- the common cold\n- muscular pain" },
+    { "title": "Liver warning", "text": "This product contains acetaminophen. Severe liver damage may occur if you take: more than 6 tablets in 24 hours, which is the maximum daily amount\n- with other drugs containing acetaminophen\n- 3 or more alcoholic drinks every day while using this product" },
+    { "title": "Allergy alert", "text": "Acetaminophen may cause severe skin reaction. Symptoms may include:\n- skin reddening\n- blisters\n- rash\nIf a skin reaction occurs, stop use and seek medical help right away." },
+    { "title": "Do not use", "text": "- with any other drug containing acetaminophen (prescription or nonprescription). If you are not sure whether a drug contains acetaminophen, ask a doctor or pharmacist.\n- for more than 10 days for pain unless directed by a doctor\n- for more than 3 days for fever unless directed by a doctor" },
+    { "title": "Stop use and ask a doctor if", "text": "- You are suffering from any liver disease\n- you are taking the blood thinning drug warfarin\n- symptoms do not improve\n- new symptoms occur\n- pain or fever persists or gets worse" },
+    { "title": "If pregnant or breast-feeding", "text": "If pregnant or breast-feeding, ask a health professional before use." },
+    { "title": "Keep out of reach of children", "text": "Keep out of reach of children." },
+    { "title": "Overdose", "text": "In case of accidental overdose, get medical help or contact a Poison Control Center right away. Prompt medical attention is critical for adults as well as for children even if you do not notice any signs or symptoms." },
+    { "title": "Dosage", "text": "Adults and children over 12 years of age, Take 2 caplets every 6 hours while symptoms last, do not take more than 6 caplets in 24 hours, unless directed by a doctor. Children under 12, ask a doctor." },
+    { "title": "Storage", "text": "- Store in a cool and dry place\n- Store between 22-25˚C (67-77˚F)" },
+    { "title": "Inactive ingredients", "text": "Micro crystalline Cellulose, Corn Starch, Sodium Starch Glycolate Type A, Sodium Lauryl sulfate, Sodium Methyl Paraben, Magnesium Stearate, Talc, Croscarmellose Sodium and polyvinyl pyrrolidone K-30" },
+    { "title": "Information", "text": "Tamper Evident: Do not use if safety seal under cap is broken or missing\nSwallow whole, do not crush, chew, split or dissolve" }
+  ]
+}
