@@ -27,6 +27,7 @@
     <ProjectReference Include="..\MedFlow.Domain\MedFlow.Domain.csproj" />
     <ProjectReference Include="..\MedFlow.Infrastructure\MedFlow.Infrastructure.csproj" />
     <ProjectReference Include="..\MedFlow\MedFlow.csproj" />
+    <ProjectReference Include="..\tools\MedicineQa.Eval\MedicineQa.Eval.csproj" />
   </ItemGroup>
 
   <ItemGroup>

@@ -15,6 +15,10 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "MedFlow.DataLayer.Repositor
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "MedFlow.Tests", "MedFlow.Tests\MedFlow.Tests.csproj", "{C022B3D4-B3E5-47F7-B989-E7426420CD68}"
 EndProject
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "tools", "tools", "{E041F234-1811-4644-9FC1-00E82E620B23}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "MedicineQa.Eval", "tools\MedicineQa.Eval\MedicineQa.Eval.csproj", "{15C564DD-61F5-4059-BD05-5C3B50256A96}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -97,11 +101,26 @@ Global
 		{C022B3D4-B3E5-47F7-B989-E7426420CD68}.Release|x64.Build.0 = Release|Any CPU
 		{C022B3D4-B3E5-47F7-B989-E7426420CD68}.Release|x86.ActiveCfg = Release|Any CPU
 		{C022B3D4-B3E5-47F7-B989-E7426420CD68}.Release|x86.Build.0 = Release|Any CPU
+		{15C564DD-61F5-4059-BD05-5C3B50256A96}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{15C564DD-61F5-4059-BD05-5C3B50256A96}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{15C564DD-61F5-4059-BD05-5C3B50256A96}.Debug|x64.ActiveCfg = Debug|Any CPU
+		{15C564DD-61F5-4059-BD05-5C3B50256A96}.Debug|x64.Build.0 = Debug|Any CPU
+		{15C564DD-61F5-4059-BD05-5C3B50256A96}.Debug|x86.ActiveCfg = Debug|Any CPU
+		{15C564DD-61F5-4059-BD05-5C3B50256A96}.Debug|x86.Build.0 = Debug|Any CPU
+		{15C564DD-61F5-4059-BD05-5C3B50256A96}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{15C564DD-61F5-4059-BD05-5C3B50256A96}.Release|Any CPU.Build.0 = Release|Any CPU
+		{15C564DD-61F5-4059-BD05-5C3B50256A96}.Release|x64.ActiveCfg = Release|Any CPU
+		{15C564DD-61F5-4059-BD05-5C3B50256A96}.Release|x64.Build.0 = Release|Any CPU
+		{15C564DD-61F5-4059-BD05-5C3B50256A96}.Release|x86.ActiveCfg = Release|Any CPU
+		{15C564DD-61F5-4059-BD05-5C3B50256A96}.Release|x86.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE
 	EndGlobalSection
 	GlobalSection(ExtensibilityGlobals) = postSolution
 		SolutionGuid = {A3D36D66-3320-4F04-A4F2-54970BD27576}
+	EndGlobalSection
+	GlobalSection(NestedProjects) = preSolution
+		{15C564DD-61F5-4059-BD05-5C3B50256A96} = {E041F234-1811-4644-9FC1-00E82E620B23}
 	EndGlobalSection
 EndGlobal

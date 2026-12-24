@@ -471,5 +471,199 @@
     "quoteMustContain": "",
     "answerMustContain": [],
     "split": "dev"
+  },
+  {
+    "id": "q36",
+    "leaflet": "paracetamol",
+    "question": "piyonista odamga bersa zarari bormi",
+    "answerable": true,
+    "expected": "Har kuni 3 va undan ko'p ichimlik bilan jigar og'ir shikastlanishi mumkin.",
+    "sections": [
+      "Liver warning"
+    ],
+    "quoteMustContain": "3 or more alcoholic drinks",
+    "answerMustContain": [],
+    "split": "casual"
+  },
+  {
+    "id": "q37",
+    "leaflet": "paracetamol",
+    "question": "grippga qarshi poroshok bn qoshib ichsa boladimi",
+    "answerable": true,
+    "expected": "Tarkibida paratsetamol bor boshqa dori bilan birga ichilmaydi.",
+    "sections": [
+      "Do not use",
+      "Liver warning"
+    ],
+    "quoteMustContain": "other drug containing acetaminophen|other drugs containing acetaminophen",
+    "answerMustContain": [],
+    "split": "casual"
+  },
+  {
+    "id": "q38",
+    "leaflet": "paracetamol",
+    "question": "temperaturasi 4 kundan beri tushmayapti, davom etaversinmi",
+    "answerable": true,
+    "expected": "3 kundan ortiq isitmada shifokorsiz ichilmaydi.",
+    "sections": [
+      "Do not use"
+    ],
+    "quoteMustContain": "more than 3 days for fever",
+    "answerMustContain": [
+      "3"
+    ],
+    "split": "casual"
+  },
+  {
+    "id": "q39",
+    "leaflet": "ibuprofen",
+    "question": "bitta tabletka yordam bermasa ikkita ichsa boladimi",
+    "answerable": true,
+    "expected": "Ha, 1 tabletka ta'sir qilmasa 2 ta ichish mumkin, 24 soatda 6 tadan oshmasin.",
+    "sections": [
+      "Directions"
+    ],
+    "quoteMustContain": "2 tablets may be used",
+    "answerMustContain": [
+      "2"
+    ],
+    "split": "casual"
+  },
+  {
+    "id": "q40",
+    "leaflet": "ibuprofen",
+    "question": "70 yoshli buvimga xavfli emasmi",
+    "answerable": true,
+    "expected": "60 yoshdan oshganlarda oshqozondan qon ketish xavfi yuqoriroq.",
+    "sections": [
+      "Stomach bleeding warning"
+    ],
+    "quoteMustContain": "age 60 or older",
+    "answerMustContain": [
+      "60"
+    ],
+    "split": "casual"
+  },
+  {
+    "id": "q41",
+    "leaflet": "ibuprofen",
+    "question": "davleniyasi bor odamga mumkinmi",
+    "answerable": true,
+    "expected": "Avval shifokordan so'rash kerak.",
+    "sections": [
+      "Ask a doctor before use if"
+    ],
+    "quoteMustContain": "high blood pressure",
+    "answerMustContain": [],
+    "split": "casual"
+  },
+  {
+    "id": "q42",
+    "leaflet": "ibuprofen",
+    "question": "axlati qorayib ketdi, nima qilsin",
+    "answerable": true,
+    "expected": "Bu oshqozondan qon ketish belgisi, to'xtatib shifokorga murojaat qilish kerak.",
+    "sections": [
+      "Stop use and ask a doctor if"
+    ],
+    "quoteMustContain": "black stools",
+    "answerMustContain": [],
+    "split": "casual"
+  },
+  {
+    "id": "q43",
+    "leaflet": "loratadine",
+    "question": "ichgandan keyin uxlab qolmaydimi",
+    "answerable": true,
+    "expected": "Ko'rsatilganidan ko'p ichilsa uyquchanlik berishi mumkin.",
+    "sections": [
+      "When using this product"
+    ],
+    "quoteMustContain": "drowsiness",
+    "answerMustContain": [],
+    "split": "casual"
+  },
+  {
+    "id": "q44",
+    "leaflet": "loratadine",
+    "question": "allergiya tumov bolganda foydasi bormi",
+    "answerable": true,
+    "expected": "Allergiyadagi burun oqishi va aksirishni yengillashtiradi.",
+    "sections": [
+      "Uses"
+    ],
+    "quoteMustContain": "runny nose",
+    "answerMustContain": [],
+    "split": "casual"
+  },
+  {
+    "id": "q45",
+    "leaflet": "omeprazole",
+    "question": "izjogani darrov qoldiradimi",
+    "answerable": true,
+    "expected": "Yo'q, to'liq ta'siri 1-4 kunda.",
+    "sections": [
+      "Uses",
+      "Directions"
+    ],
+    "quoteMustContain": "1 to 4 days",
+    "answerMustContain": [
+      "1",
+      "4"
+    ],
+    "split": "casual"
+  },
+  {
+    "id": "q46",
+    "leaflet": "omeprazole",
+    "question": "16 yoshli osmirga bersa boladimi",
+    "answerable": true,
+    "expected": "18 yoshgacha shifokordan so'raladi.",
+    "sections": [
+      "Directions"
+    ],
+    "quoteMustContain": "under 18 years",
+    "answerMustContain": [
+      "18"
+    ],
+    "split": "casual"
+  },
+  {
+    "id": "q47",
+    "leaflet": "omeprazole",
+    "question": "bir oy ketma-ket ichsa boladimi",
+    "answerable": true,
+    "expected": "Shifokorsiz 14 kundan ortiq ichilmaydi.",
+    "sections": [
+      "Directions",
+      "Stop use and ask a doctor if"
+    ],
+    "quoteMustContain": "more than 14 days",
+    "answerMustContain": [
+      "14"
+    ],
+    "split": "casual"
+  },
+  {
+    "id": "q48",
+    "leaflet": "ibuprofen",
+    "question": "analgin bn birga ukol qilsa boladimi",
+    "answerable": false,
+    "expected": "Yo'riqnomada analgin va ukol haqida yozilmagan.",
+    "sections": [],
+    "quoteMustContain": "",
+    "answerMustContain": [],
+    "split": "casual"
+  },
+  {
+    "id": "q49",
+    "leaflet": "omeprazole",
+    "question": "gastritni butunlay tuzatadimi",
+    "answerable": false,
+    "expected": "Yo'riqnomada gastrit haqida yozilmagan.",
+    "sections": [],
+    "quoteMustContain": "",
+    "answerMustContain": [],
+    "split": "casual"
   }
 ]

@@ -24,6 +24,9 @@ public static class RateLimitPolicies
     /// <summary>Anonim o'qish endpoint'lari (hamshiralar ro'yxati, kun ma'lumoti, narxlar): bazani so'rovlar bilan band qilmaslik.</summary>
     public const string PublicRead = "public-read";
 
+    /// <summary>Dori savol-javobi: har so'rov modelni band qiladi (pullik modelda - pul sarflaydi).</summary>
+    public const string MedicineQa = "medicine-qa";
+
     public static IServiceCollection AddMedFlowRateLimiting(this IServiceCollection services)
     {
         return services.AddRateLimiter(options =>
@@ -43,6 +46,8 @@ public static class RateLimitPolicies
             options.AddPolicy(FileUpload, context => RateLimitPartition.GetFixedWindowLimiter(
                 context.User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value ?? ClientKey(context),
                 _ => new FixedWindowRateLimiterOptions { PermitLimit = 20, Window = TimeSpan.FromHours(1), QueueLimit = 0 }));
+
+            options.AddPolicy(MedicineQa, context => UserOrIpLimiter(context, perUser: 20, perIp: 20, TimeSpan.FromMinutes(1)));
 
             // Bron formasi kun/hamshira almashganda bir nechta so'rov yuboradi - oddiy foydalanish uchun yetarli.
             options.AddPolicy(PublicRead, context => RateLimitPartition.GetFixedWindowLimiter(

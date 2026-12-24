@@ -105,6 +105,7 @@ builder.Services.AddApplication();
 // Narxlar uchun yagona manba (yo'l haqi, standart tashrif narxi)
 builder.Services.Configure<PricingOptions>(builder.Configuration.GetSection(PricingOptions.SectionName));
 builder.Services.Configure<TelegramOptions>(builder.Configuration.GetSection(TelegramOptions.SectionName));
+builder.Services.Configure<MedicineQaOptions>(builder.Configuration.GetSection(MedicineQaOptions.SectionName));
 builder.Services.AddHostedService<MissedSessionSweepService>();
 builder.Services.AddHostedService<ReminderBackgroundService>();
 builder.Services.AddHostedService<MaintenanceBackgroundService>();

@@ -2,6 +2,8 @@ using MedFlow.Application.MedFlowServis.AuthServices.Concrete;
 using MedFlow.Application.MedFlowServis.BookingServices.Concrete;
 using MedFlow.Application.MedFlowServis.CourseServices.Concrete;
 using MedFlow.Application.MedFlowServis.DashboardServices.Concrete;
+using MedFlow.Application.MedFlowServis.MedicineQaServices;
+using MedFlow.Application.MedFlowServis.MedicineQaServices.Concrete;
 using MedFlow.Application.MedFlowServis.NurseAssignmentServices.Concrete;
 using MedFlow.Application.MedFlowServis.NurseAvailabilityServices.Concrete;
 using MedFlow.Application.MedFlowServis.NurseServices.Concrete;
@@ -45,6 +47,10 @@ public static class DependencyInjection
         services.AddScoped<IDashboardService, DashboardService>();
         services.AddScoped<IReminderService, ReminderService>();
         services.AddScoped<IMedicineStockService, MedicineStockService>();
+        services.AddSingleton<LeafletVectorCache>();
+        services.AddScoped<LeafletSearch>();
+        services.AddScoped<LeafletAnswerer>();
+        services.AddScoped<IMedicineQaService, MedicineQaService>();
 
 
         return services;

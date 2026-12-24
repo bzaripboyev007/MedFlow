@@ -86,6 +86,11 @@ bilan saqlanadi. `PaidAt`, `ReceivedAt`, `IssuedAt`, `AuditLog.CreatedAt` - haqi
 Yuklashda fayl turi "magic bytes" bo'yicha tekshiriladi. Bron formasida yuklanib, 24 soat ichida bronga biriktirilmagan
 fayllar `MaintenanceBackgroundService` tomonidan o'chiriladi (`PENDING_UPLOADS`).
 
+## Dori savol-javobi (sinov)
+
+`MedicineQaServices` - yo'riqnoma bo'yicha savol-javob (RAG). Standart holatda o'chiq (`MedicineQa:Enabled`), bazaga yozmaydi.
+Model `IAiModel`, yo'riqnomalar `ILeafletSource` ortida. Batafsil: `docs/DORI_SAVOL_JAVOB.md`.
+
 ## Background servislar
 
 | Servis | Qachon | Nima qiladi |

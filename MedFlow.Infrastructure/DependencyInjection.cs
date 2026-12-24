@@ -1,6 +1,7 @@
 using MedFlow.Application.Common.Interfaces;
 using MedFlow.Infrastructure.Auth;
 using MedFlow.Infrastructure.FileStorage;
+using MedFlow.Infrastructure.MedicineQa;
 using MedFlow.Infrastructure.Notifications;
 using MedFlow.Infrastructure.Telegram;
 using Microsoft.Extensions.Configuration;
@@ -22,6 +23,8 @@ public static class DependencyInjection
         services.AddHostedService<TelegramBotPollingService>();
         services.AddSingleton<IPasswordHasher, BCryptPasswordHasher>();
         services.AddSingleton<IJwtTokenService, JwtTokenService>();
+        services.AddSingleton<ILeafletSource, JsonLeafletSource>();
+        services.AddHttpClient<IAiModel, OpenAiCompatibleModel>();
 
         return services;
     }

@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Sozlama va DI uchun (qo'shimcha NuGet paket shart emas) -->
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <ProjectReference Include="..\..\MedFlow.Application\MedFlow.Application.csproj" />
+    <ProjectReference Include="..\..\MedFlow.Infrastructure\MedFlow.Infrastructure.csproj" />
+    <EmbeddedResource Include="questions.json" LogicalName="questions.json" />
+  </ItemGroup>
+
+</Project>

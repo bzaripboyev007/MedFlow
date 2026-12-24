@@ -13,6 +13,7 @@ Bu repo - backend (ASP.NET Core Web API). Frontend (React + Vite) alohida repoda
 | Testlar | xUnit, haqiqiy PostgreSQL |
 
 Arxitektura: [ARCHITECTURE.md](ARCHITECTURE.md). Yangi modul qo'shish: [docs/YANGI_MODUL.md](docs/YANGI_MODUL.md).
+Dori savol-javobi (sinov, o'chiq): [docs/DORI_SAVOL_JAVOB.md](docs/DORI_SAVOL_JAVOB.md).
 
 ## Ishga tushirish (dev)
 
