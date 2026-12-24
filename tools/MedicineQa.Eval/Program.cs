@@ -42,7 +42,37 @@ var retrieval = new List<(string Split, bool Ok)>();
 var first = new List<(string Split, bool Ok)>();
 var answers = new List<(string Split, bool Answerable, bool Ok)>();
 var wronglyAnswered = 0;
+var modelErrors = 0;
 foreach (var q in questions)
+{
+    try
+    {
+        await EvaluateAsync(q);
+    }
+    catch (AiModelException ex)
+    {
+        Console.WriteLine($"{q.Id}: MODEL XATOSI, {ex.Message}");
+        if (++modelErrors < 3) continue;
+        Console.WriteLine($"\nModel javob bermayapti. {options.BaseUrl} ishlayotganini va model nomlarini tekshiring.");
+        return 2;
+    }
+}
+
+Console.WriteLine();
+Report($"Qidiruv (birinchi {options.PassageCount} bo'lakda to'g'ri bo'lim)", retrieval);
+Report("Qidiruv (birinchi bo'lakning o'zi)", first);
+var passed = modelErrors == 0 && Share(retrieval.Select(r => r.Ok)) >= MinRetrieval;
+if (options.HasChatModel)
+{
+    Report("Javob bor savollar", answers.Where(a => a.Answerable).Select(a => (a.Split, a.Ok)));
+    Report("Javob yo'q savollar (bilmayman deyishi kerak)", answers.Where(a => !a.Answerable).Select(a => (a.Split, a.Ok)));
+    passed &= Share(answers.Where(a => a.Answerable).Select(a => a.Ok)) >= MinCorrect && wronglyAnswered == 0;
+}
+
+Console.WriteLine(passed ? "\nNATIJA: o'tdi" : "\nNATIJA: sifat chegaradan past");
+return passed ? 0 : 1;
+
+async Task EvaluateAsync(EvalQuestion q)
 {
     var leaflet = leaflets[q.Leaflet];
     var notes = new List<string>();
@@ -69,20 +99,6 @@ foreach (var q in questions)
 
     if (notes.Count > 0) Console.WriteLine($"{q.Id} [{q.Split}] {q.Leaflet}: {q.Question}\n     {string.Join("\n     ", notes)}");
 }
-
-Console.WriteLine();
-Report($"Qidiruv (birinchi {options.PassageCount} bo'lakda to'g'ri bo'lim)", retrieval);
-Report("Qidiruv (birinchi bo'lakning o'zi)", first);
-var passed = Share(retrieval.Select(r => r.Ok)) >= MinRetrieval;
-if (options.HasChatModel)
-{
-    Report("Javob bor savollar", answers.Where(a => a.Answerable).Select(a => (a.Split, a.Ok)));
-    Report("Javob yo'q savollar (bilmayman deyishi kerak)", answers.Where(a => !a.Answerable).Select(a => (a.Split, a.Ok)));
-    passed &= Share(answers.Where(a => a.Answerable).Select(a => a.Ok)) >= MinCorrect && wronglyAnswered == 0;
-}
-
-Console.WriteLine(passed ? "\nNATIJA: o'tdi" : "\nNATIJA: sifat chegaradan past");
-return passed ? 0 : 1;
 
 static double Share(IEnumerable<bool> results) => results.Select(ok => ok ? 1.0 : 0.0).DefaultIfEmpty(1).Average();
 

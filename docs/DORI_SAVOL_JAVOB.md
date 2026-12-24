@@ -81,6 +81,8 @@ Xuddi shu user-secrets'ni o'qiydi. Qidiruv 90% dan, javob 80% dan past bo'lsa yo
 
 100% ga aldanmang: `dev` va `holdout` savollarini ham, lug'atni ham bitta muallif yozgan. Haqiqiy manzara - `casual`: "davleniyasi bor",
 "izjoga", "axlati qorayib ketdi" kabi so'zlar lug'atda yo'q. Embedding aynan shu bo'shliq uchun kerak.
+Birinchi bo'lakning o'zi to'g'ri chiqishi 24/40: yo'riqnomada atigi 13-16 bo'lim bor, 5 tasini olganda tasodifan ham topiladi, shuning uchun
+ikkala qatorga ham qarang.
 **Embedding va javob modeli bilan natija hali o'lchanmagan** (yozilgan muhitda model yo'q edi). Birinchi ishingiz - shu jadvalni to'ldirish.
 
 Sinab ko'rish uchun: 1) `EmbeddingModel` ni yoqib `casual` ni solishtiring; 2) `PassageCount=20` bilan butun yo'riqnomani bering:

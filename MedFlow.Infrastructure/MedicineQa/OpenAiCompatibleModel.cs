@@ -1,6 +1,7 @@
 #nullable enable
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
+using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using MedFlow.Application.Common;
@@ -60,7 +61,9 @@ public sealed class OpenAiCompatibleModel : IAiModel
     {
         try
         {
-            using var response = await _http.PostAsJsonAsync($"{_options.BaseUrl.TrimEnd('/')}/{path}", body, ct);
+            // StringContent uzunligi oldindan ma'lum (Content-Length) - ayrim lokal serverlar "chunked" so'rovni yoqtirmaydi
+            using var content = new StringContent(JsonSerializer.Serialize(body), Encoding.UTF8, "application/json");
+            using var response = await _http.PostAsync($"{_options.BaseUrl.TrimEnd('/')}/{path}", content, ct);
             if (!response.IsSuccessStatusCode)
             {
                 throw new AiModelException($"{path}: HTTP {(int)response.StatusCode}");
