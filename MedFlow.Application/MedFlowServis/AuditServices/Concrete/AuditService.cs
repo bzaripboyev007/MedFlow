@@ -71,7 +71,7 @@ public class AuditService : IAuditService
         var users = await _uow.Users.Query()
             // Filtrda faqat xodimlar: Admin va hamshiralar (bemorlar ro'yxatga chiqmaydi)
             .Where(u => ids.Contains(u.Id)
-                        && (u.Role == UserRole.Admin || u.Role == UserRole.AdultNurse || u.Role == UserRole.PediatricNurse))
+                        && (u.Role == UserRole.Admin || u.Role == UserRole.RemovedAdmin || u.Role == UserRole.AdultNurse || u.Role == UserRole.PediatricNurse))
             .OrderBy(u => u.FullName)
             .Select(u => new { u.Id, u.FullName, u.Role })
             .ToListAsync(ct);

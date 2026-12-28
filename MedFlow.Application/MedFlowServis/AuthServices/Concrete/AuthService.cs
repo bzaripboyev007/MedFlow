@@ -476,6 +476,11 @@ public class AuthService : StatusGenericHandler, IAuthService
     /// <summary>Ishdan bo'shatilgan (faolsizlantirilgan) hamshira tizimga kira olmaydi.</summary>
     private async Task<bool> IsAccountActiveAsync(User user, CancellationToken ct)
     {
+        if (user.Role == UserRole.RemovedAdmin)
+        {
+            return false;
+        }
+
         if (user.LinkedNurseId is not { } nurseId)
         {
             return true;

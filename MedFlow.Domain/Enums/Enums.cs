@@ -96,5 +96,11 @@ public enum UserRole
     Admin = 4,
 
     /// <summary>Dorixonachi/kassir: dori narxi, omborga kirim, to'lov qabul qilish.</summary>
-    Pharmacist = 5
+    Pharmacist = 5,
+
+    /// <summary>
+    /// O'chirilgan admin. Yozuv bazada qoladi (audit logda kim ekani ko'rinsin), lekin hech qanday ruxsati yo'q
+    /// va tizimga kira olmaydi.
+    /// </summary>
+    RemovedAdmin = 6
 }

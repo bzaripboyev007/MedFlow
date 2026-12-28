@@ -39,6 +39,7 @@ public static class DependencyInjection
         services.AddScoped<IEnumStatusService, EnumStatusService>();
         services.AddScoped<IPaymentService, PaymentService>();
         services.AddScoped<IAuthService, AuthService>();
+        services.AddScoped<IAdminService, AdminService>();
         services.AddScoped<IOtpService, OtpService>();
         services.AddScoped<IBookingService, BookingService>();
         services.AddScoped<MedFlow.Application.MedFlowServis.ReportServices.IReportService, MedFlow.Application.MedFlowServis.ReportServices.ReportService>();
