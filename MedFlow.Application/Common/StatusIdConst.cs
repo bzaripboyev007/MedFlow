@@ -10,6 +10,12 @@ public static class StatusIdConst
     /// <summary>Создан - bron yaratildi, hamshira hali qabul qilmagan ("Yangi").</summary>
     public const int CREATED = 1;
 
+    /// <summary>
+    /// CREATED bronni hamshira "Qabul qildim" bilan tasdiqlagach (Booking.NurseConfirmedAt) ko'rinadigan holat nomi.
+    /// Alohida ID emas: bemor hali kelmagan, ko'chirish/bekor qilish/eslatma qoidalari "Yangi" bilan bir xil.
+    /// </summary>
+    public const string NurseConfirmedName = "Qabul qilindi";
+
     /// <summary>Проведено - bemor keldi / hamshira qabul qildi ("Kelgan").</summary>
     public const int ACCEPTED = 2;
 

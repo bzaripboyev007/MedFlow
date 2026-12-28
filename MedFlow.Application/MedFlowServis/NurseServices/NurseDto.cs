@@ -26,6 +26,13 @@ public class NurseDto : BaseListDto<int>, ILinkToEntity<Nurse>
     public bool IsActive { get; set; }
 
     /// <summary>
+    /// Band: bugungi tugallanmagan broni yoki kurs seansi bor (yakunlansa yoki bekor bo'lsa - yana bo'sh).
+    /// Modeldan olinmaydi - ro'yxatlarda (List, SortFilter) servis hisoblaydi.
+    /// </summary>
+    [IgnoreMap]
+    public bool IsBusy { get; set; }
+
+    /// <summary>
     /// Modeldan olinmaydi. Hamshira faolsizlantirilganda: unga biriktirilgan kelajakdagi seans va bronlar
     /// ro'yxati - ular avtomatik ko'chirilmaydi, admin boshqa hamshiraga o'tkazishi kerak.
     /// </summary>

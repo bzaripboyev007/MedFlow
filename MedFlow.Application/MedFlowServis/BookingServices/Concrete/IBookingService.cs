@@ -13,7 +13,7 @@ public interface IBookingService : IStatusGeneric
 
     /// <summary>Bron retsepti faylini o'qiydi (eski Base64 yozuvlarni ham - ularni fayl xotirasiga ko'chiradi).</summary>
     Task<StoredFile?> GetPrescriptionAsync(long bookingId, CancellationToken ct = default);
-    Task<List<BookingDto>> ListAsync(int? nurseId = null, CancellationToken ct = default);
+    Task<List<BookingDto>> ListAsync(int? nurseId = null, bool includeDeleted = false, CancellationToken ct = default);
 
     /// <summary>
     /// Foydalanuvchining o'z bronlari - uning telefon raqami bo'yicha, yangilari birinchi.

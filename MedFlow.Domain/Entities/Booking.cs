@@ -152,6 +152,17 @@ public partial class Booking : IHaveIdProp<long>
     [StringLength(500)]
     public string ReassignReason { get; set; }
 
+    /// <summary>Yakunlangandagi chek bemorga Telegram orqali yetkazildimi. Null - chek yuborilmagan (eski yoki yakunlanmagan bron).</summary>
+    [Column("RECEIPT_SENT_TO_PATIENT")]
+    public bool? ReceiptSentToPatient { get; set; }
+
+    [Column("RECEIPT_SENT_TO_NURSE")]
+    public bool? ReceiptSentToNurse { get; set; }
+
+    /// <summary>Kamida bitta adminga yetkazilgan bo'lsa true.</summary>
+    [Column("RECEIPT_SENT_TO_ADMIN")]
+    public bool? ReceiptSentToAdmin { get; set; }
+
     [ForeignKey(nameof(NurseId))]
     public virtual Nurse Nurse { get; set; } = null!;
 

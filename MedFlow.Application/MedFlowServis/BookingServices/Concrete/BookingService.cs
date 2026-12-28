@@ -398,9 +398,9 @@ public partial class BookingService : StatusGenericHandler, IBookingService
         return EntityProjection<Booking, BookingDto>.Map(booking);
     }
 
-    public async Task<List<BookingDto>> ListAsync(int? nurseId = null, CancellationToken ct = default)
+    public async Task<List<BookingDto>> ListAsync(int? nurseId = null, bool includeDeleted = false, CancellationToken ct = default)
     {
-        var query = _uow.Bookings.Query().Where(b => !b.IsDeleted);
+        var query = _uow.Bookings.Query().Where(b => includeDeleted || !b.IsDeleted);
 
         if (nurseId is { } id)
         {
@@ -598,19 +598,40 @@ public partial class BookingService : StatusGenericHandler, IBookingService
 
         if (oldStatus != newStatus && newStatus == StatusIdConst.FINISHED)
         {
-            // Tashrif yakunlandi - bemorga chek: xizmat + dorilar (bir xil dorilar bitta qatorda)
+            // Tashrif yakunlandi - bemor, hamshira va adminlarga chek: xizmat + dorilar (bir xil dorilar bitta qatorda)
             var lines = dto.Medicines
                 .GroupBy(m => new { m.MedicineName, m.UnitPrice })
                 .Select(g => $"• {g.Key.MedicineName} {Money(g.Key.UnitPrice)} ({g.Sum(x => x.Quantity)} dona) = {Money(g.Sum(x => x.TotalPrice))}");
             var medicines = dto.Medicines.Count > 0
                 ? "Dorilar:\n" + string.Join("\n", lines) + $"\nDorilar jami: {Money(dto.MedicinesTotal)}\n"
                 : string.Empty;
-            await _notifications.NotifyPhoneAsync(booking.Phone,
-                $"🧾 Chek (bron #{booking.Id}, {booking.BookingDate} {booking.BookingTime})\n" +
-                $"Hamshiralik xizmati: {Money(dto.TotalPrice)}\n{medicines}" +
-                $"Jami to'lov: {Money(dto.GrandTotal)}\nSog'ayib keting! MedFlow", ct);
+            var title = $"🧾 Chek (bron #{booking.Id}, {booking.BookingDate} {booking.BookingTime})\n";
+            var amounts = $"Hamshiralik xizmati: {Money(dto.TotalPrice)}\n{medicines}" +
+                          $"Jami to'lov: {Money(dto.GrandTotal)}";
+            // Xodimlarga - kimning cheki ekani ham ko'rinsin
+            var staffReceipt = $"{title}Bemor: {booking.FullName}\nTel: {booking.Phone}\n" +
+                               $"Hamshira: {booking.Nurse?.FullName}\n{amounts}";
+            var toAdmin = await _notifications.NotifyAdminsAsync(staffReceipt, ct);
 
-            if (dto.FeedbackScore is null)
+            // Bemor yoki hamshira raqami adminning o'ziniki bo'lsa, unga admin cheki yetdi - ikkinchisi yuborilmaydi
+            var patientIsAdmin = toAdmin && await _notifications.IsAdminChatAsync(booking.Phone, ct);
+            var nurseIsAdmin = toAdmin && await _notifications.IsAdminChatAsync(booking.Nurse?.Phone, ct);
+            var toPatient = patientIsAdmin
+                || await _notifications.NotifyPhoneAsync(booking.Phone, $"{title}{amounts}\nSog'ayib keting! MedFlow", ct);
+            var toNurse = nurseIsAdmin || await _notifications.NotifyNurseAsync(booking.NurseId, staffReceipt, ct);
+
+            // Admin panelda "Chek yuborildi" belgisi uchun
+            await _uow.Bookings.Query()
+                .Where(b => b.Id == booking.Id)
+                .ExecuteUpdateAsync(set => set
+                    .SetProperty(b => b.ReceiptSentToPatient, toPatient)
+                    .SetProperty(b => b.ReceiptSentToNurse, toNurse)
+                    .SetProperty(b => b.ReceiptSentToAdmin, toAdmin), ct);
+            dto.ReceiptSentToPatient = toPatient;
+            dto.ReceiptSentToNurse = toNurse;
+            dto.ReceiptSentToAdmin = toAdmin;
+
+            if (dto.FeedbackScore is null && !patientIsAdmin)
             {
                 await _notifications.NotifyPhoneAsync(booking.Phone,
                     $"Hamshira {booking.Nurse?.FullName} xizmatini baholang:",

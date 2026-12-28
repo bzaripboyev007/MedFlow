@@ -8,6 +8,9 @@ public interface IPatientService : IStatusGeneric
     Task<PatientDto?> CreateAsync(CreatePatientRequest request, CancellationToken ct = default);
     Task<PatientDto?> GetByIdAsync(long id, CancellationToken ct = default);
     Task<List<PatientDto>> ListAsync(long? parentId, CancellationToken ct = default);
+    /// <summary>Bazadagi hamma bemor yozuvi (har bir bron alohida qator), yangilari birinchi.</summary>
+    Task<List<PatientListDto>> GetListAsync(CancellationToken ct = default);
+
     Task<PagedResultDto<PatientDto>> SortFilterAsync(PatientSortFilterRequest request, CancellationToken ct = default);
     Task<PatientDto?> UpdateAsync(long id, UpdatePatientRequest request, CancellationToken ct = default);
 

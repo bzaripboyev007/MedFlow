@@ -102,12 +102,15 @@ public class PatientsController : ApiControllerBase
         return FromStatus(result, _patients);
     }
 
-    /// <summary>Barcha bemorlar (F.I.O. bo'yicha alifbo tartibida). Faqat Admin (hamshira faqat o'z bemorlarini ko'radi).</summary>
+    /// <summary>
+    /// Bazadagi hamma bemor yozuvi: Id, F.I.O., telefon, sana, hamshira F.I.O. va holati. Yangilari birinchi.
+    /// Faqat Admin (hamshira faqat o'z bemorlarini ko'radi).
+    /// </summary>
     [HttpGet]
     [Authorize(Roles = RoleGroups.Admin)]
-    public async Task<ActionResult<List<PatientDto>>> GetList(CancellationToken ct)
+    public async Task<ActionResult<List<PatientListDto>>> GetList(CancellationToken ct)
     {
-        var result = await _patients.ListAsync(null, ct);
+        var result = await _patients.GetListAsync(ct);
         return FromStatus(result, _patients);
     }
 

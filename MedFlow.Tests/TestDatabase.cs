@@ -159,37 +159,43 @@ public sealed class FakeNotifications : INotificationSender
     public List<string> Messages { get; } = new();
     private void Add(string m) { lock (Messages) Messages.Add(m); }
 
-    public Task NotifyPatientAsync(long patientId, string message, CancellationToken ct = default) { Add(message); return Task.CompletedTask; }
+    public Task<bool> NotifyPatientAsync(long patientId, string message, CancellationToken ct = default) { Add(message); return Task.FromResult(true); }
     /// <summary>Hamshiralarga ketgan xabarlar: kimga, matn, tugmalar ("Qabul qildim" bor-yo'qligini tekshirish uchun).</summary>
     public List<(int NurseId, string Message, IReadOnlyList<IReadOnlyList<NotificationButton>>? Buttons)> NurseMessages { get; } = new();
     public List<string> AdminMessages { get; } = new();
+    /// <summary>false - adminlar botga ulanmagan (xabar yetib bormaydi).</summary>
+    public bool AdminsLinked { get; set; } = true;
 
-    public Task NotifyNurseAsync(int nurseId, string message, CancellationToken ct = default)
+    public Task<bool> NotifyNurseAsync(int nurseId, string message, CancellationToken ct = default)
     {
         Add(message);
         lock (NurseMessages) NurseMessages.Add((nurseId, message, null));
-        return Task.CompletedTask;
+        return Task.FromResult(true);
     }
-    public Task NotifyNurseAsync(int nurseId, string message, IReadOnlyList<IReadOnlyList<NotificationButton>> buttons, CancellationToken ct = default)
+    public Task<bool> NotifyNurseAsync(int nurseId, string message, IReadOnlyList<IReadOnlyList<NotificationButton>> buttons, CancellationToken ct = default)
     {
         Add(message);
         lock (NurseMessages) NurseMessages.Add((nurseId, message, buttons));
-        return Task.CompletedTask;
+        return Task.FromResult(true);
     }
-    public Task NotifyPhoneAsync(string? phone, string message, CancellationToken ct = default) { Add(message); return Task.CompletedTask; }
+    public Task<bool> NotifyPhoneAsync(string? phone, string message, CancellationToken ct = default) { Add(message); return Task.FromResult(true); }
     /// <summary>Telefon raqamiga tugmalar bilan ketgan xabarlar (eslatmadagi tugmani tekshirish uchun).</summary>
     public List<(string? Phone, string Message, IReadOnlyList<IReadOnlyList<NotificationButton>> Buttons)> PhoneMessages { get; } = new();
-    public Task NotifyPhoneAsync(string? phone, string message, IReadOnlyList<IReadOnlyList<NotificationButton>> buttons, CancellationToken ct = default)
+    public Task<bool> NotifyPhoneAsync(string? phone, string message, IReadOnlyList<IReadOnlyList<NotificationButton>> buttons, CancellationToken ct = default)
     {
         Add(message);
         lock (PhoneMessages) PhoneMessages.Add((phone, message, buttons));
-        return Task.CompletedTask;
+        return Task.FromResult(true);
     }
-    public Task NotifyPatientAsync(long patientId, string message, IReadOnlyList<IReadOnlyList<NotificationButton>> buttons, CancellationToken ct = default) { Add(message); return Task.CompletedTask; }
-    public Task NotifyAdminsAsync(string message, CancellationToken ct = default)
+    public Task<bool> NotifyPatientAsync(long patientId, string message, IReadOnlyList<IReadOnlyList<NotificationButton>> buttons, CancellationToken ct = default) { Add(message); return Task.FromResult(true); }
+    /// <summary>Shu raqam adminning chatiga ulangan deb hisoblanadi.</summary>
+    public string? AdminChatPhone { get; set; }
+    public Task<bool> IsAdminChatAsync(string? phone, CancellationToken ct = default) =>
+        Task.FromResult(AdminChatPhone is not null && phone == AdminChatPhone);
+    public Task<bool> NotifyAdminsAsync(string message, CancellationToken ct = default)
     {
         Add(message);
         lock (AdminMessages) AdminMessages.Add(message);
-        return Task.CompletedTask;
+        return Task.FromResult(AdminsLinked);
     }
 }

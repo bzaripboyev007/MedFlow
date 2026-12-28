@@ -25,6 +25,11 @@ public class BookingDto : BaseListDto<long>, ILinkToEntity<Booking>, IHaveStatus
     /// <summary>Admin boshqa hamshiraga o'tkazgandagi sabab.</summary>
     public string? ReassignReason { get; set; }
 
+    /// <summary>Chek Telegram orqali yetkazildimi (bemor / hamshira / admin). Null - hali yuborilmagan.</summary>
+    public bool? ReceiptSentToPatient { get; set; }
+    public bool? ReceiptSentToNurse { get; set; }
+    public bool? ReceiptSentToAdmin { get; set; }
+
     /// <summary>Akkauntdagi qaysi bemor kartasi uchun (oila a'zosi). Eski bronlarda null.</summary>
     public long? PatientId { get; set; }
     public string NurseName { get; set; } = null!;
@@ -42,6 +47,9 @@ public class BookingDto : BaseListDto<long>, ILinkToEntity<Booking>, IHaveStatus
     public string Status { get; set; } = null!;
     public decimal TotalPrice { get; set; }
     public DateTimeOffset CreatedAt { get; set; }
+
+    /// <summary>Admin jurnaldan o'chirgan (faqat admin hisobotidagi ro'yxatda true bo'lishi mumkin).</summary>
+    public bool IsDeleted { get; set; }
 
     /// <summary>Qabul paytida berilgan dorilar (servisda alohida so'rov bilan to'ldiriladi).</summary>
     [IgnoreMap]

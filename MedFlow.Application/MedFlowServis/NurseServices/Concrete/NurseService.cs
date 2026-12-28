@@ -133,10 +133,13 @@ public partial class NurseService : StatusGenericHandler, INurseService
             .Select(g => new { NurseId = g.Key, Count = g.Count() })
             .ToDictionaryAsync(x => x.NurseId, x => x.Count, ct);
 
+        var busy = await BusyNurseIdsAsync(ids, ct);
+
         return nurses.Select(n =>
         {
             var dto = EntityProjection<Nurse, NurseDto>.Map(n);
             dto.CompletedCoursesCount = completed.GetValueOrDefault(n.Id);
+            dto.IsBusy = busy.Contains(n.Id);
             return dto;
         }).ToList();
     }
@@ -188,9 +191,12 @@ public partial class NurseService : StatusGenericHandler, INurseService
             .Select(g => new { NurseId = g.Key, Count = g.Count() })
             .ToDictionaryAsync(x => x.NurseId, x => x.Count, ct);
 
+        var busy = await BusyNurseIdsAsync(ids, ct);
+
         foreach (var dto in items)
         {
             dto.CompletedCoursesCount = completedCounts.GetValueOrDefault(dto.Id);
+            dto.IsBusy = busy.Contains(dto.Id);
         }
 
         return new PagedResultDto<NurseDto>
@@ -200,6 +206,33 @@ public partial class NurseService : StatusGenericHandler, INurseService
             Page = page,
             PageSize = pageSize
         };
+    }
+
+    /// <summary>Bugun tugallanmagan ishi bor hamshiralar. Kecha boshlanib, yarim tundan o'tgan muolaja ham hisobga olinadi.</summary>
+    private async Task<HashSet<int>> BusyNurseIdsAsync(List<int> nurseIds, CancellationToken ct)
+    {
+        var day = ClinicClock.Today;
+        var today = day.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
+        var yesterday = day.AddDays(-1).ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
+        var from = new DateTimeOffset(day.ToDateTime(TimeOnly.MinValue), TimeSpan.Zero);
+        var to = from.AddDays(1);
+
+        var byBookings = await _uow.Bookings.Query()
+            .Where(b => nurseIds.Contains(b.NurseId) && !b.IsDeleted
+                        && ((b.BookingDate == today && StatusIdConst.ActiveBookingStatuses.Contains(b.StatusId))
+                            || (b.BookingDate == yesterday
+                                && (b.StatusId == StatusIdConst.ACCEPTED || b.StatusId == StatusIdConst.EXECUTING))))
+            .Select(b => b.NurseId)
+            .Distinct()
+            .ToListAsync(ct);
+        var bySessions = await _uow.Sessions.Query()
+            .Where(s => nurseIds.Contains(s.NurseId) && s.ScheduledAt >= from && s.ScheduledAt < to
+                        && (s.Status == SessionStatus.Pending || s.Status == SessionStatus.Arrived || s.Status == SessionStatus.InProgress))
+            .Select(s => s.NurseId)
+            .Distinct()
+            .ToListAsync(ct);
+
+        return byBookings.Concat(bySessions).ToHashSet();
     }
 
     public async Task<bool> ChangePasswordAsync(int nurseId, string newPassword, CancellationToken ct = default)

@@ -45,7 +45,9 @@ public partial class SessionService
             {
                 b.Id,
                 b.BookingTime,
-                Status = b.Status != null ? b.Status.NameUz : "",
+                Status = b.StatusId == StatusIdConst.CREATED && b.NurseConfirmedAt != null
+                    ? StatusIdConst.NurseConfirmedName
+                    : b.Status != null ? b.Status.NameUz : "",
                 b.FullName,
                 b.Phone,
                 IsHome = b.ServiceType == BookingConstants.ServiceTypeHome,

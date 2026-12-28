@@ -1,6 +1,7 @@
 using System.Globalization;
 using MedFlow.Application.Common;
 using MedFlow.Application.Common.Interfaces;
+using MedFlow.Application.MedFlowServis.PatientServices;
 using MedFlow.Domain.Enums;
 using Microsoft.EntityFrameworkCore;
 using StatusGeneric;
@@ -115,7 +116,9 @@ public class DashboardService : StatusGenericHandler, IDashboardService
                 .Where(p => p.PaidAt >= paidFrom && p.PaidAt < paidTo)
                 .SumAsync(p => p.TotalAmount, ct),
             TodayBookingsCount = await dayBookings.CountAsync(ct),
-            PatientsCount = await _uow.Patients.Query().CountAsync(ct),
+            // Bazadagi hamma bemor yozuvi (bemorlar oynasidagi ro'yxat bilan bir xil)
+            PatientsCount = await PatientRecords.Bookings(_uow).CountAsync(ct)
+                            + await PatientRecords.CardsWithoutBooking(_uow).CountAsync(ct),
             ActiveNursesCount = await _uow.Nurses.Query().CountAsync(n => n.IsActive, ct),
             TotalNursesCount = await _uow.Nurses.Query().CountAsync(ct),
             // Kam qoldiq - berish mumkin bo'lgan (muddati o'tmagan) qoldiq bo'yicha: muddati o'tgan dori

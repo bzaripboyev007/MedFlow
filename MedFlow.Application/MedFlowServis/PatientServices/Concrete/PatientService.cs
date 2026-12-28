@@ -11,6 +11,9 @@ namespace MedFlow.Application.MedFlowServis.PatientServices.Concrete;
 
 public class PatientService : StatusGenericHandler, IPatientService
 {
+    /// <summary>Admin jurnaldan o'chirgan bron ro'yxatda shu holat bilan ko'rinadi.</summary>
+    private const string DeletedStatusName = "O'chirilgan";
+
     private readonly IUnitOfWork _uow;
     private readonly IPasswordHasher _passwordHasher;
 
@@ -185,12 +188,120 @@ public class PatientService : StatusGenericHandler, IPatientService
         }
     }
 
+    /// <summary>Bemorlar oynasidagi bitta qator: bron (kartasi topilsa PatientId bilan) yoki hali bron qilmagan karta.</summary>
+    private sealed class PatientRow
+    {
+        public long? PatientId { get; init; }
+        public long? BookingId { get; init; }
+        public string FullName { get; init; } = null!;
+        public string Phone { get; init; } = null!;
+        public bool IsChild { get; init; }
+        public DateTime? BirthDate { get; init; }
+        public DateTimeOffset CreatedAt { get; init; }
+        public string? BookingAt { get; init; }
+        public string? NurseName { get; init; }
+        public string? Status { get; init; }
+        public bool IsDeleted { get; init; }
+    }
+
+    /// <summary>"Barcha bemorlar" qatorlari - ro'yxat (GetList) va qidiruv oynasi (SortFilter) uchun bitta manba.</summary>
+    private IQueryable<PatientRow> PatientRows()
+    {
+        // Har bir bron alohida qator + hali bron qilmagan kartalar. Bazaning o'zida saralanadi va sahifalanadi.
+        var patients = _uow.Patients.Query();
+        return PatientRecords.Bookings(_uow)
+            .Select(b => new PatientRow
+            {
+                // Bronda karta bog'lanmagan bo'lsa - ismi va telefoni bo'yicha topamiz
+                PatientId = b.PatientId ?? patients
+                    .Where(p => p.FullName.Trim().ToLower() == b.FullName.Trim().ToLower()
+                                && p.Phone.Replace("+", "") == b.Phone.Replace("+", ""))
+                    .Min(p => (long?)p.Id),
+                BookingId = b.Id,
+                FullName = b.FullName,
+                Phone = b.Phone,
+                IsChild = b.PatientType == BookingConstants.PatientTypeChild,
+                BirthDate = null,
+                CreatedAt = b.CreatedAt,
+                BookingAt = b.BookingDate + " " + b.BookingTime,
+                NurseName = b.Nurse.FullName,
+                Status = b.StatusId == StatusIdConst.CREATED && b.NurseConfirmedAt != null
+                    ? StatusIdConst.NurseConfirmedName : b.Status.NameUz,
+                IsDeleted = b.IsDeleted
+            })
+            .Concat(PatientRecords.CardsWithoutBooking(_uow)
+                .Select(p => new PatientRow
+                {
+                    PatientId = p.Id,
+                    BookingId = null,
+                    FullName = p.FullName,
+                    Phone = p.Phone,
+                    IsChild = p.IsChild,
+                    BirthDate = p.BirthDate,
+                    CreatedAt = p.CreatedAt,
+                    BookingAt = null,
+                    NurseName = null,
+                    Status = null,
+                    IsDeleted = false
+                }));
+    }
+
+    public async Task<List<PatientListDto>> GetListAsync(CancellationToken ct = default)
+    {
+        var cards = _uow.Patients.Query();
+        return await PatientRows()
+            .OrderByDescending(r => r.CreatedAt)
+            .ThenByDescending(r => r.BookingId)
+            .Select(r => new PatientListDto
+            {
+                Id = r.BookingId,
+                FullName = r.FullName,
+                Phone = r.Phone,
+                Date = r.BookingAt,
+                NurseFullName = r.NurseName,
+                Status = r.IsDeleted ? DeletedStatusName : r.Status,
+                IsChild = r.IsChild,
+                Allergies = cards.Where(p => p.Id == r.PatientId).Select(p => p.Allergies).FirstOrDefault()
+            })
+            .ToListAsync(ct);
+    }
+
+    /// <summary>Kartasiz bemorning tashriflari: bitta raqamdan bir necha kishi yozilgani uchun ism ham solishtiriladi.</summary>
+    private async Task FillGuestVisitDatesAsync(List<PatientDto> guests, CancellationToken ct)
+    {
+        if (guests.Count == 0)
+        {
+            return;
+        }
+
+        static string Key(string phone, string name) => PhoneNumberNormalizer.Normalize(phone) + "|" + name.Trim().ToLowerInvariant();
+
+        var phones = guests.SelectMany(g => PhoneNumberNormalizer.StorageForms(g.Phone)).Distinct().ToList();
+        var visits = (await _uow.Bookings.Query()
+                .Where(b => StatusIdConst.VisitedBookingStatuses.Contains(b.StatusId) && phones.Contains(b.Phone))
+                .Select(b => new { b.Phone, b.FullName, b.BookingDate, b.BookingTime })
+                .ToListAsync(ct))
+            .ToLookup(b => Key(b.Phone, b.FullName), b => b.BookingDate + " " + b.BookingTime);
+
+        foreach (var guest in guests)
+        {
+            var times = visits[Key(guest.Phone, guest.FullName)]
+                .Select(v => DateTime.TryParseExact(v, "yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture, DateTimeStyles.None, out var at) ? at : (DateTime?)null)
+                .OfType<DateTime>()
+                .ToList();
+            if (times.Count == 0) continue;
+
+            guest.LastVisitDate = times.Max().Date;
+            guest.TreatmentStartedAt = times.Min().ToString("yyyy-MM-ddTHH:mm:ss", CultureInfo.InvariantCulture);
+        }
+    }
+
     public async Task<PagedResultDto<PatientDto>> SortFilterAsync(PatientSortFilterRequest request, CancellationToken ct = default)
     {
         var page = Math.Max(request.Page, 1);
         var pageSize = Math.Clamp(request.PageSize, 1, 100);
 
-        var query = _uow.Patients.Query();
+        var query = PatientRows();
 
         var search = request.Search?.Trim();
         if (!string.IsNullOrEmpty(search))
@@ -206,21 +317,51 @@ public class PatientService : StatusGenericHandler, IPatientService
 
         query = (request.SortBy, request.SortDesc) switch
         {
-            (PatientSortField.BirthDate, false) => query.OrderBy(p => p.BirthDate).ThenBy(p => p.Id),
-            (PatientSortField.BirthDate, true) => query.OrderByDescending(p => p.BirthDate).ThenBy(p => p.Id),
-            (PatientSortField.CreatedAt, false) => query.OrderBy(p => p.CreatedAt).ThenBy(p => p.Id),
-            (PatientSortField.CreatedAt, true) => query.OrderByDescending(p => p.CreatedAt).ThenBy(p => p.Id),
-            (_, true) => query.OrderByDescending(p => p.FullName).ThenBy(p => p.Id),
-            _ => query.OrderBy(p => p.FullName).ThenBy(p => p.Id)
+            (PatientSortField.BirthDate, false) => query.OrderBy(p => p.BirthDate).ThenByDescending(p => p.BookingId).ThenBy(p => p.PatientId),
+            (PatientSortField.BirthDate, true) => query.OrderByDescending(p => p.BirthDate).ThenByDescending(p => p.BookingId).ThenBy(p => p.PatientId),
+            (PatientSortField.CreatedAt, false) => query.OrderBy(p => p.CreatedAt).ThenByDescending(p => p.BookingId).ThenBy(p => p.PatientId),
+            (PatientSortField.CreatedAt, true) => query.OrderByDescending(p => p.CreatedAt).ThenByDescending(p => p.BookingId).ThenBy(p => p.PatientId),
+            (_, true) => query.OrderByDescending(p => p.FullName).ThenByDescending(p => p.BookingId).ThenBy(p => p.PatientId),
+            _ => query.OrderBy(p => p.FullName).ThenByDescending(p => p.BookingId).ThenBy(p => p.PatientId)
         };
 
         var totalCount = await query.CountAsync(ct);
-        var items = await query
+        var rows = await query
             .Skip((page - 1) * pageSize)
             .Take(pageSize)
+            .ToListAsync(ct);
+
+        var cardIds = rows.Where(r => r.PatientId != null).Select(r => r.PatientId!.Value).Distinct().ToList();
+        var cards = await _uow.Patients.Query()
+            .Where(p => cardIds.Contains(p.Id))
             .ProjectTo<PatientDto>()
             .ToListAsync(ct);
-        await FillLastVisitDatesAsync(items, ct);
+        await FillLastVisitDatesAsync(cards, ct);
+        var cardById = cards.ToDictionary(p => p.Id);
+
+        var items = rows.Select(r =>
+        {
+            var card = r.PatientId is { } id ? cardById.GetValueOrDefault(id) : null;
+            return new PatientDto
+            {
+                Id = card?.Id ?? 0,
+                FullName = r.FullName,
+                Phone = card?.Phone ?? r.Phone,
+                BirthDate = card?.BirthDate ?? default,
+                ParentId = card?.ParentId,
+                IsChild = r.IsChild,
+                Allergies = card?.Allergies ?? string.Empty,
+                CreatedAt = card?.CreatedAt ?? r.CreatedAt,
+                LastVisitDate = card?.LastVisitDate,
+                TreatmentStartedAt = card?.TreatmentStartedAt,
+                BookingId = r.BookingId,
+                BookingAt = r.BookingAt,
+                NurseName = r.NurseName,
+                BookingStatus = r.Status,
+                BookingDeleted = r.IsDeleted
+            };
+        }).ToList();
+        await FillGuestVisitDatesAsync(items.Where(p => p.IsGuest).ToList(), ct);
 
         return new PagedResultDto<PatientDto>
         {

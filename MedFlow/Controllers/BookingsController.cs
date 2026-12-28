@@ -101,10 +101,13 @@ public class BookingsController : ApiControllerBase
         return File(file.Content, file.ContentType);
     }
 
-    /// <summary>Bronlar ro'yxati. Hamshira faqat o'ziga biriktirilganlarini ko'radi; bemorlarga yopiq.</summary>
+    /// <summary>
+    /// Bronlar ro'yxati. Hamshira faqat o'ziga biriktirilganlarini ko'radi; bemorlarga yopiq.
+    /// includeDeleted - admin o'chirgan bronlar ham (dashboard ro'yxati sonlar bilan mos kelishi uchun). Faqat Admin'da ishlaydi.
+    /// </summary>
     [HttpGet]
     [Authorize(Policy = PermissionCode.BookingView)]
-    public async Task<ActionResult<List<BookingDto>>> List([FromQuery] int? nurseId, CancellationToken ct)
+    public async Task<ActionResult<List<BookingDto>>> List([FromQuery] int? nurseId, [FromQuery] bool includeDeleted, CancellationToken ct)
     {
         // Bemor bu ro'yxatni ko'ra olmaydi: unda boshqa mijozlarning ismi, telefoni va manzili bor.
         if (User.IsPatient())
@@ -113,7 +116,7 @@ public class BookingsController : ApiControllerBase
         }
 
         var effectiveNurseId = User.IsNurse() ? User.GetLinkedNurseId() : nurseId;
-        var result = await _bookings.ListAsync(effectiveNurseId, ct);
+        var result = await _bookings.ListAsync(effectiveNurseId, includeDeleted && User.IsInRole(RoleGroups.Admin), ct);
         return FromStatus(result, _bookings);
     }
 

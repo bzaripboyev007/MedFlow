@@ -184,6 +184,18 @@ namespace MedFlow.DataLayer.Repository.Persistence.Migrations
                         .HasColumnType("character varying(500)")
                         .HasColumnName("REASSIGN_REASON");
 
+                    b.Property<bool?>("ReceiptSentToAdmin")
+                        .HasColumnType("boolean")
+                        .HasColumnName("RECEIPT_SENT_TO_ADMIN");
+
+                    b.Property<bool?>("ReceiptSentToNurse")
+                        .HasColumnType("boolean")
+                        .HasColumnName("RECEIPT_SENT_TO_NURSE");
+
+                    b.Property<bool?>("ReceiptSentToPatient")
+                        .HasColumnType("boolean")
+                        .HasColumnName("RECEIPT_SENT_TO_PATIENT");
+
                     b.Property<DateTimeOffset?>("ReminderSentAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("REMINDER_SENT_AT");

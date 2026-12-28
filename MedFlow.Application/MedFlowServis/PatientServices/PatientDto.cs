@@ -31,4 +31,29 @@ public class PatientDto : BaseListDto<long>, ILinkToEntity<Patient>
     /// Hali muolaja boshlamagan bo'lsa null. Modeldan olinmaydi - servis hisoblaydi.
     /// </summary>
     public string? TreatmentStartedAt { get; set; }
+
+    /// <summary>
+    /// Ro'yxatdan o'tmagan bemor (faqat SortFilter'da): kartasi va login'i yo'q, ma'lumoti bronidan olingan.
+    /// Bunda Id = 0, BirthDate va Allergies ma'nosiz.
+    /// </summary>
+    public bool IsGuest => Id == 0;
+
+    /// <summary>Faqat SortFilter'da: qator qaysi bronniki. Hali bron qilmagan bemorda null.</summary>
+    [IgnoreMap]
+    public long? BookingId { get; set; }
+
+    /// <summary>Shu bron vaqti: "2026-12-23 23:50".</summary>
+    [IgnoreMap]
+    public string? BookingAt { get; set; }
+
+    [IgnoreMap]
+    public string? NurseName { get; set; }
+
+    /// <summary>Shu bron holati: "Yangi", "Yakunlandi", ... Bronsiz qatorda null.</summary>
+    [IgnoreMap]
+    public string? BookingStatus { get; set; }
+
+    /// <summary>Admin bu bronni jurnaldan o'chirgan.</summary>
+    [IgnoreMap]
+    public bool BookingDeleted { get; set; }
 }

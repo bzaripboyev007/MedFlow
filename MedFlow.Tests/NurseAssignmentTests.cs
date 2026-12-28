@@ -191,9 +191,24 @@ public class NurseAssignmentTests
         Assert.Null(wrong);
         Assert.False(wrongService.IsValid);
 
+        Assert.Equal("Yangi", booking!.Status);
         Assert.NotNull(await WithBookingsAsync(s => s.NurseConfirmAsync(booking!.Id, nurse)));
         var confirmedAt = (await LoadAsync(booking!.Id)).NurseConfirmedAt;
         Assert.NotNull(confirmedAt);
+
+        // Holat nomi hamma ro'yxatda "Qabul qilindi", ID esa CREATED - bemor hali kelmagan
+        var journal = Assert.Single(await WithBookingsAsync(s => s.ListAsync(nurse)), b => b.Id == booking.Id);
+        Assert.Equal("Qabul qilindi", journal.Status);
+        Assert.Equal(StatusIdConst.CREATED, journal.StatusId);
+        var mine = Assert.Single(await WithBookingsAsync(s => s.GetListBronAsync(0, includeAll: true)), b => b.Id == booking.Id);
+        Assert.Equal("Qabul qilindi", mine.Status);
+        await using (var scope = _db.NewScope())
+        {
+            var patients = scope.ServiceProvider.GetRequiredService<IPatientService>();
+            var sessions = scope.ServiceProvider.GetRequiredService<MedFlow.Application.MedFlowServis.SessionServices.Concrete.ISessionService>();
+            Assert.Contains(await sessions.GetNurseDayAsync(nurse, ClinicClock.Today.AddDays(2)), i => i.Status == "Qabul qilindi");
+            Assert.Equal("Qabul qilindi", Assert.Single(await patients.GetListAsync(), p => p.Id == booking.Id).Status);
+        }
 
         // Ikkinchi bosish ham muvaffaqiyatli, lekin qabul qilingan vaqt o'zgarmaydi
         Assert.NotNull(await WithBookingsAsync(s => s.NurseConfirmAsync(booking.Id, nurse)));
@@ -320,11 +335,60 @@ public class NurseAssignmentTests
         Assert.IsNotType<OkObjectResult>(byAdmin);
         Assert.Equal(StatusIdConst.ACCEPTED, (await LoadAsync(booking.Id)).StatusId);
 
-        var byNurse = await UpdateStatusAsControllerAsync(booking.Id, StatusIdConst.FINISHED, Principal("AdultNurse", nurse));
+        Assert.Null((await LoadAsync(booking.Id)).ReceiptSentToAdmin);
+        _db.Notifications.AdminsLinked = false; // admin botga ulanmagan - belgi "yetmadi" bo'lishi kerak
+        IActionResult? byNurse;
+        try
+        {
+            byNurse = await UpdateStatusAsControllerAsync(booking.Id, StatusIdConst.FINISHED, Principal("AdultNurse", nurse));
+        }
+        finally
+        {
+            _db.Notifications.AdminsLinked = true;
+        }
         Assert.IsType<OkObjectResult>(byNurse);
         var after = await LoadAsync(booking.Id);
         Assert.Equal(StatusIdConst.FINISHED, after.StatusId);
         Assert.NotNull(after.NurseConfirmedAt);
+
+        Assert.True(after.ReceiptSentToPatient);
+        Assert.True(after.ReceiptSentToNurse);
+        Assert.False(after.ReceiptSentToAdmin);
+
+        // Chek uch tomonga ketadi: bemor, shu hamshira va adminlar (xodimlarnikida bemor ismi bor)
+        var title = $"🧾 Chek (bron #{booking.Id},";
+        Assert.Single(_db.Notifications.Messages, m => m.StartsWith(title) && m.Contains("Sog'ayib keting"));
+        var toNurse = Assert.Single(_db.Notifications.NurseMessages, m => m.Message.StartsWith(title));
+        Assert.Equal(nurse, toNurse.NurseId);
+        Assert.Contains($"Bemor: {after.FullName}", toNurse.Message);
+        Assert.Equal(toNurse.Message, Assert.Single(_db.Notifications.AdminMessages, m => m.StartsWith(title)));
+    }
+
+    [Fact]
+    public async Task Finish_WhenPatientPhoneIsAdmins_SendsOneReceiptAndNoRating()
+    {
+        await IsolateAsync();
+        var nurse = await NewNurseAsync();
+        var (booking, _) = await CreateAsync(Request(nurse, Day(2), "18:00"));
+        Assert.IsType<OkObjectResult>(await UpdateStatusAsControllerAsync(booking!.Id, StatusIdConst.ACCEPTED, Principal("AdultNurse", nurse)));
+
+        _db.Notifications.AdminChatPhone = (await LoadAsync(booking.Id)).Phone;
+        var ratingsBefore = _db.Notifications.PhoneMessages.Count;
+        try
+        {
+            Assert.IsType<OkObjectResult>(await UpdateStatusAsControllerAsync(booking.Id, StatusIdConst.FINISHED, Principal("AdultNurse", nurse)));
+        }
+        finally
+        {
+            _db.Notifications.AdminChatPhone = null;
+        }
+
+        var title = $"🧾 Chek (bron #{booking.Id},";
+        Assert.Single(_db.Notifications.AdminMessages, m => m.StartsWith(title));
+        Assert.Single(_db.Notifications.NurseMessages, m => m.Message.StartsWith(title));
+        Assert.DoesNotContain(_db.Notifications.Messages, m => m.StartsWith(title) && m.Contains("Sog'ayib keting"));
+        Assert.Equal(ratingsBefore, _db.Notifications.PhoneMessages.Count);
+        Assert.True((await LoadAsync(booking.Id)).ReceiptSentToPatient);
     }
 
     // ---------- Bitta raqamda bir nechta bemor ----------
