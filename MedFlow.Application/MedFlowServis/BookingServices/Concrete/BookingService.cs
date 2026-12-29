@@ -752,7 +752,7 @@ public partial class BookingService : StatusGenericHandler, IBookingService
         var ids = list.Select(b => b.Id).ToList();
         var payments = await _uow.BookingPayments.Query()
             .Where(p => ids.Contains(p.BookingId))
-            .OrderBy(p => p.ReceivedAt)
+            .OrderBy(p => p.ReceivedAt).ThenBy(p => p.Id)
             .Select(p => new
             {
                 p.BookingId,

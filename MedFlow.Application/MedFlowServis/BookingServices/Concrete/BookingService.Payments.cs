@@ -19,13 +19,18 @@ public partial class BookingService
 {
     public async Task<GetListBronDto?> ReceivePaymentAsync(long bookingId, ReceiveBookingPaymentRequest request, long? receivedByUserId, CancellationToken ct = default)
     {
-        if (request.Amount <= 0)
+        var parts = request.Parts is { Count: > 0 }
+            ? request.Parts
+            : new List<PaymentPartRequest> { new() { Amount = request.Amount, Method = request.Method } };
+        var total = parts.Sum(p => p.Amount);
+
+        if (parts.Any(p => p.Amount <= 0))
         {
             AddError("To'lov summasi 0 dan katta bo'lishi kerak.");
             return null;
         }
 
-        if (!Enum.IsDefined(request.Method))
+        if (parts.Any(p => !Enum.IsDefined(p.Method)))
         {
             AddError("To'lov usuli noto'g'ri.");
             return null;
@@ -59,21 +64,25 @@ public partial class BookingService
                 return false;
             }
 
-            if (request.Amount > remaining)
+            if (total > remaining)
             {
                 error = $"Summa qarzdan ko'p. Qolgan to'lov: {Money(remaining)}.";
                 return false;
             }
 
-            await _uow.BookingPayments.AddAsync(new BookingPayment
+            var receivedAt = DateTimeOffset.UtcNow;
+            foreach (var part in parts)
             {
-                BookingId = bookingId,
-                Amount = request.Amount,
-                Method = request.Method,
-                Note = string.IsNullOrWhiteSpace(request.Note) ? null : request.Note.Trim(),
-                ReceivedByUserId = receivedByUserId,
-                ReceivedAt = DateTimeOffset.UtcNow
-            }, ct);
+                await _uow.BookingPayments.AddAsync(new BookingPayment
+                {
+                    BookingId = bookingId,
+                    Amount = part.Amount,
+                    Method = part.Method,
+                    Note = string.IsNullOrWhiteSpace(request.Note) ? null : request.Note.Trim(),
+                    ReceivedByUserId = receivedByUserId,
+                    ReceivedAt = receivedAt
+                }, ct);
+            }
             await _uow.SaveChangesAsync(ct);
             return true;
         }, ct);
@@ -86,7 +95,9 @@ public partial class BookingService
 
         var updated = (await LoadBronAsync(bookingId, ct))!;
         var phone = await _uow.Bookings.Query().Where(b => b.Id == bookingId).Select(b => b.Phone).FirstAsync(ct);
-        var amount = $"{Money(request.Amount)} ({MethodName(request.Method)})";
+        var amount = parts.Count == 1
+            ? $"{Money(total)} ({MethodName(parts[0].Method)})"
+            : $"{Money(total)} ({string.Join(" + ", parts.Select(p => $"{MethodName(p.Method)} {Money(p.Amount)}"))})";
         await _notifications.NotifyPhoneAsync(phone,
             $"💳 To'lov qabul qilindi: {amount}, bron #{bookingId}.\n" +
             (updated.Debt > 0

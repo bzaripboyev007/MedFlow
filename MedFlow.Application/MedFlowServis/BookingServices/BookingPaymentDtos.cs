@@ -27,6 +27,15 @@ public class ReceiveBookingPaymentRequest
     public decimal Amount { get; set; }
     public PaymentMethod Method { get; set; } = PaymentMethod.Cash;
     public string? Note { get; set; }
+
+    /// <summary>Bo'lib to'lash (masalan, yarmi naqd, yarmi karta). Berilsa, Amount va Method hisobga olinmaydi.</summary>
+    public List<PaymentPartRequest>? Parts { get; set; }
+}
+
+public class PaymentPartRequest
+{
+    public decimal Amount { get; set; }
+    public PaymentMethod Method { get; set; }
 }
 
 /// <summary>Qarzdorlar ro'yxati: yakunlangan, lekin to'liq to'lanmagan bronlar.</summary>

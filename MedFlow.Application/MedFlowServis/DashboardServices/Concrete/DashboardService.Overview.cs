@@ -282,8 +282,8 @@ public partial class DashboardService
                 ServiceType = b.ServiceType,
                 Total = b.TotalPrice + (medicines.Where(m => m.BookingId == b.Id).Sum(m => (decimal?)m.TotalPrice) ?? 0m),
                 PaidTotal = payments.Where(p => p.BookingId == b.Id).Sum(p => (decimal?)p.Amount) ?? 0m,
-                PaymentMethod = payments.Where(p => p.BookingId == b.Id)
-                    .OrderByDescending(p => p.ReceivedAt).Select(p => (PaymentMethod?)p.Method).FirstOrDefault(),
+                PaymentMethods = payments.Where(p => p.BookingId == b.Id)
+                    .OrderBy(p => p.ReceivedAt).ThenBy(p => p.Id).Select(p => p.Method).ToList(),
                 Status = b.StatusId == StatusIdConst.CREATED && b.NurseConfirmedAt != null
                     ? StatusIdConst.NurseConfirmedName
                     : b.Status.NameUz

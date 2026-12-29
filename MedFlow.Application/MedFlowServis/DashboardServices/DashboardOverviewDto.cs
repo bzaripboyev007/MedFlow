@@ -73,8 +73,8 @@ public class RecentOrderDto
     /// <summary>Xizmat + berilgan dorilar.</summary>
     public decimal Total { get; set; }
     public decimal PaidTotal { get; set; }
-    /// <summary>Oxirgi to'lov usuli; to'lov bo'lmagan bo'lsa null.</summary>
-    public PaymentMethod? PaymentMethod { get; set; }
+    /// <summary>To'lov usullari, kelish tartibida (yarmi naqd, yarmi karta bo'lsa - ikkitasi).</summary>
+    public List<PaymentMethod> PaymentMethods { get; set; } = new();
     public string Status { get; set; } = null!;
 }
 

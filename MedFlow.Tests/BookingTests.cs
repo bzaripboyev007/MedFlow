@@ -76,12 +76,46 @@ public class BookingTests
 
         var overview = await sp.GetRequiredService<MedFlow.Application.MedFlowServis.DashboardServices.Concrete.IDashboardService>().GetOverviewAsync();
         var order = Assert.Single(overview.RecentOrders, o => o.Id == booking.Id);
-        Assert.Equal((order.Total, PaymentMethod.BankTransfer), (order.PaidTotal, order.PaymentMethod!.Value));
+        Assert.Equal(order.Total, order.PaidTotal);
+        Assert.Equal(new[] { PaymentMethod.BankTransfer }, order.PaymentMethods);
 
         // Ikkinchi marta "to'landi" qilib bo'lmaydi va xabar ham ketmaydi
         var sent = fake.Messages.Count;
         Assert.Null(await service.ReceivePaymentAsync(booking.Id, new ReceiveBookingPaymentRequest { Amount = 1m }, null));
         Assert.Equal(sent, fake.Messages.Count);
+    }
+
+    [Fact]
+    public async Task ReceivePayment_HalfCashHalfCard_SavesBothParts_WithOneMessage()
+    {
+        var nurseId = await NewNurseAsync();
+        var booking = (await CreateAsync(Request(nurseId, Tomorrow, "12:00"))).Result!;
+        var half = booking.GrandTotal / 2;
+        static ReceiveBookingPaymentRequest Split(decimal cash, decimal card) => new()
+        {
+            Parts = new() { new() { Amount = cash, Method = PaymentMethod.Cash }, new() { Amount = card, Method = PaymentMethod.Card } }
+        };
+
+        await using var scope = _db.NewScope();
+        var sp = scope.ServiceProvider;
+        var fake = (FakeNotifications)sp.GetRequiredService<MedFlow.Application.Common.Interfaces.INotificationSender>();
+
+        // Qarzdan ko'p yoki bir qismi 0 bo'lsa - hech narsa yozilmaydi
+        foreach (var bad in new[] { Split(half, half + 1), Split(booking.GrandTotal, 0) })
+        {
+            await using var badScope = _db.NewScope();
+            Assert.Null(await badScope.ServiceProvider.GetRequiredService<IBookingService>().ReceivePaymentAsync(booking.Id, bad, null));
+        }
+
+        var paid = await sp.GetRequiredService<IBookingService>().ReceivePaymentAsync(booking.Id, Split(half, half), null);
+        Assert.Equal(0m, paid!.Debt);
+        Assert.Equal(new[] { (half, PaymentMethod.Cash), (half, PaymentMethod.Card) }, paid.Payments.Select(p => (p.Amount, p.Method)));
+        var toNurse = Assert.Single(fake.NurseMessages, m => m.NurseId == nurseId && m.Message.Contains("to'lovi qabul qilindi"));
+        Assert.Contains("naqd", toNurse.Message);
+        Assert.Contains(" + karta", toNurse.Message);
+
+        var overview = await sp.GetRequiredService<MedFlow.Application.MedFlowServis.DashboardServices.Concrete.IDashboardService>().GetOverviewAsync();
+        Assert.Equal(new[] { PaymentMethod.Cash, PaymentMethod.Card }, Assert.Single(overview.RecentOrders, o => o.Id == booking.Id).PaymentMethods);
     }
 
     [Fact]
