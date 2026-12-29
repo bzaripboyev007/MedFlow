@@ -194,6 +194,13 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
                 if (!nurseActive || !string.Equals(stamp, tokenStamp, StringComparison.Ordinal))
                 {
                     context.Fail("Sessiya yopilgan.");
+                    return;
+                }
+
+                // Admin panelidagi "Onlayn" belgisi uchun
+                if (int.TryParse(context.Principal?.FindFirstValue("linkedNurseId"), out var nurseId))
+                {
+                    NursePresence.Touch(nurseId);
                 }
             }
         };

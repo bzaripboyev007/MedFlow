@@ -22,7 +22,7 @@ public partial class NurseService
         var nurses = await _uow.Nurses.Query()
             .Where(n => n.IsActive)
             .OrderBy(n => n.FullName)
-            .Select(n => new { n.Id, n.FullName, n.Type, n.Rating })
+            .Select(n => new { n.Id, n.FullName, n.Type, n.Rating, n.Gender })
             .ToListAsync(ct);
 
         var bookings = await _uow.Bookings.Query()
@@ -80,7 +80,9 @@ public partial class NurseService
                 WorkedMinutes = (int)Math.Round(worked),
                 FirstStart = Hm(mine.Where(v => v.Start != null).Select(v => v.Start).Min()),
                 LastEnd = Hm(mine.Where(v => v.End != null).Select(v => v.End).Max()),
-                BusyNow = day == ClinicClock.Today && mine.Any(v => v.Busy)
+                BusyNow = day == ClinicClock.Today && mine.Any(v => v.Busy),
+                IsOnline = NursePresence.IsOnline(n.Id),
+                Gender = n.Gender?.ToString()
             };
         }).ToList();
     }

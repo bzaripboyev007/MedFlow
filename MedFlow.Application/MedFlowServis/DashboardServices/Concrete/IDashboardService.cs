@@ -12,4 +12,10 @@ public interface IDashboardService : IStatusGeneric
     /// Sana ("yyyy-MM-dd") berilsa - shu sana tushgan hafta, berilmasa - joriy hafta.
     /// </summary>
     Task<List<WeeklyStatDto>?> GetWeeklyStatsAsync(string? date, CancellationToken ct = default);
+
+    /// <summary>Tashriflar grafigi. period: "week" (standart), "month" yoki "year"; date - davr ichidagi istalgan kun.</summary>
+    Task<VisitStatsDto?> GetVisitStatsAsync(string? period, string? date, CancellationToken ct = default);
+
+    /// <summary>Bosh sahifaning qolgan hamma qismi bitta javobda (bugungi kun bo'yicha).</summary>
+    Task<DashboardOverviewDto> GetOverviewAsync(CancellationToken ct = default);
 }

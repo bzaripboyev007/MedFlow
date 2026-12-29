@@ -34,4 +34,10 @@ public class NurseTodayStatDto
 
     /// <summary>Hozir muolaja ustida (jarayondagi bron yoki boshlangan seans bor).</summary>
     public bool BusyNow { get; set; }
+
+    /// <summary>Hozir ilovada (oxirgi 2 daqiqada so'rov yuborgan).</summary>
+    public bool IsOnline { get; set; }
+
+    /// <summary>"Male", "Female" yoki null (ko'rsatilmagan).</summary>
+    public string? Gender { get; set; }
 }

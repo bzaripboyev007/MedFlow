@@ -198,6 +198,13 @@ public class AdminQueriesTests
         Assert.Equal("09:00", mine.FirstStart);
         Assert.Equal("09:45", mine.LastEnd);
 
+        // "Onlayn": so'rov yuborsa ko'rinadi, 2 daqiqa jim tursa - yo'q
+        NursePresence.Touch(session.NurseId);
+        stats = await sp.GetRequiredService<INurseService>().GetDayStatsAsync(day);
+        Assert.True(stats.Single(s => s.NurseId == session.NurseId).IsOnline);
+        Assert.False(NursePresence.IsOnline(session.NurseId, DateTime.UtcNow.AddMinutes(3)));
+        Assert.False(NursePresence.IsOnline(-1));
+
         var today = ClinicClock.Today;
         var report = await sp.GetRequiredService<IReportService>().BuildAsync("nurse-medicines", today, today);
         var row = report!.Rows.Single(r => Equals(r[3], med.Name));

@@ -192,13 +192,18 @@ public class TelegramBotPollingService : BackgroundService
             if (_miniAppUrl is not null && await IsNurseChatAsync(chatId, ct))
             {
                 await SetChatMenuButtonAsync(http, chatId, true, ct);
-                await SendOpenAppAsync(http, chatId, "👋 Xush kelibsiz! Hamshira panelini shu yerning o'zida ochishingiz mumkin:", ct);
+                await SendOpenAppAsync(http, chatId, "👋 Xush kelibsiz! Hamshira panelini shu yerning o'zida ochishingiz mumkin.\n\n" + SoundHint, ct);
                 return;
             }
 
             await SendRequestContactPromptAsync(http, chatId, ct);
         }
     }
+
+    // Bot xabarlari ovozli yuboriladi, lekin foydalanuvchi chat ovozini o'chirgan bo'lsa, uni bot yoqa olmaydi
+    // (Telegram API'da bunday imkon yo'q) - shuning uchun hamshiraga qanday yoqishni aytamiz.
+    private const string SoundHint =
+        "🔔 Yangi bronlar shu chatga ovozli xabar bo'lib keladi. Ovoz chiqmasa: tepadagi MedFlow nomini bosing va \"Звук\" (Ovoz) ni yoqing.";
 
     private static readonly UserRole[] NurseRoles = { UserRole.AdultNurse, UserRole.PediatricNurse };
 
@@ -390,7 +395,7 @@ public class TelegramBotPollingService : BackgroundService
         await SetChatMenuButtonAsync(http, chatId, isNurse, ct);
         if (isNurse && _miniAppUrl is not null)
         {
-            await SendOpenAppAsync(http, chatId, "Hamshira panelini Telegram ichida ochish uchun tugmani bosing:", ct);
+            await SendOpenAppAsync(http, chatId, "Hamshira panelini Telegram ichida ochish uchun pastdagi tugmani bosing.\n\n" + SoundHint, ct);
         }
     }
 

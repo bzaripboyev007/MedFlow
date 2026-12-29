@@ -8,7 +8,7 @@ using StatusGeneric;
 
 namespace MedFlow.Application.MedFlowServis.DashboardServices.Concrete;
 
-public class DashboardService : StatusGenericHandler, IDashboardService
+public partial class DashboardService : StatusGenericHandler, IDashboardService
 {
     private const string DateFormat = "yyyy-MM-dd";
 

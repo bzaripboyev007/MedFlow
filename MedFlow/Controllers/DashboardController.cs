@@ -34,4 +34,17 @@ public class DashboardController : ApiControllerBase
         var result = await _dashboard.GetWeeklyStatsAsync(date, ct);
         return FromStatus(result, _dashboard);
     }
+
+    /// <summary>Bosh sahifa: kartalar, chiziqlar, bemorlar oqimi, bugungi jadval, so'nggi buyurtmalar, bildirishnomalar.</summary>
+    [HttpGet]
+    public async Task<ActionResult<DashboardOverviewDto>> Overview(CancellationToken ct)
+        => Ok(await _dashboard.GetOverviewAsync(ct));
+
+    /// <summary>Tashriflar grafigi: period = week | month | year, date - davr ichidagi istalgan kun (berilmasa - bugun).</summary>
+    [HttpGet]
+    public async Task<ActionResult<VisitStatsDto>> VisitStats([FromQuery] string? period, [FromQuery] string? date, CancellationToken ct)
+    {
+        var result = await _dashboard.GetVisitStatsAsync(period, date, ct);
+        return FromStatus(result, _dashboard);
+    }
 }
