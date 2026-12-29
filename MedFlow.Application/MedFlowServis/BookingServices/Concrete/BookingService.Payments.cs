@@ -6,6 +6,7 @@ using MedFlow.Application.MedFlowServis.CourseServices;
 using MedFlow.Application.MedFlowServis.CourseServices.Concrete;
 using MedFlow.Application.MedFlowServis.NurseAvailabilityServices.Concrete;
 using MedFlow.Domain.Entities;
+using MedFlow.Domain.Enums;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using MedFlow.Application.MedFlowServis.PharmacyServices.Stock;
@@ -85,14 +86,29 @@ public partial class BookingService
 
         var updated = (await LoadBronAsync(bookingId, ct))!;
         var phone = await _uow.Bookings.Query().Where(b => b.Id == bookingId).Select(b => b.Phone).FirstAsync(ct);
+        var amount = $"{Money(request.Amount)} ({MethodName(request.Method)})";
         await _notifications.NotifyPhoneAsync(phone,
-            $"💳 To'lov qabul qilindi: {Money(request.Amount)} (bron #{bookingId}).\n" +
+            $"💳 To'lov qabul qilindi: {amount}, bron #{bookingId}.\n" +
             (updated.Debt > 0
                 ? $"Qolgan to'lov: {Money(updated.Debt)}"
                 : "Bron to'liq to'landi. Rahmat!"), ct);
+        await _notifications.NotifyNurseAsync(updated.NurseId,
+            $"💳 Bemor to'lovi qabul qilindi: {amount}\n" +
+            $"Bron #{bookingId}, {updated.BookingDate} {updated.BookingTime}\nBemor: {updated.FullName}\n" +
+            (updated.Debt > 0
+                ? $"Qolgan to'lov: {Money(updated.Debt)}"
+                : "✅ To'liq to'landi"), ct);
 
         return updated;
     }
+
+    private static string MethodName(PaymentMethod method) => method switch
+    {
+        PaymentMethod.Cash => "naqd",
+        PaymentMethod.Card => "karta",
+        PaymentMethod.BankTransfer => "hisob raqam",
+        _ => method.ToString() // Click, Payme
+    };
 
     public async Task<GetListBronDto?> DeletePaymentAsync(long paymentId, CancellationToken ct = default)
     {

@@ -58,6 +58,33 @@ public class BookingTests
     }
 
     [Fact]
+    public async Task ReceivePayment_ByBankTransfer_NotifiesPatientAndNurse_AndShowsOnDashboard()
+    {
+        var nurseId = await NewNurseAsync();
+        var booking = (await CreateAsync(Request(nurseId, Tomorrow, "11:00"))).Result!;
+
+        await using var scope = _db.NewScope();
+        var sp = scope.ServiceProvider;
+        var service = sp.GetRequiredService<IBookingService>();
+        var fake = (FakeNotifications)sp.GetRequiredService<MedFlow.Application.Common.Interfaces.INotificationSender>();
+        var paid = await service.ReceivePaymentAsync(booking.Id,
+            new ReceiveBookingPaymentRequest { Amount = booking.GrandTotal, Method = PaymentMethod.BankTransfer }, null);
+
+        Assert.Equal(0m, paid!.Debt);
+        Assert.Contains(fake.Messages, m => m.Contains($"bron #{booking.Id}.") && m.Contains("hisob raqam") && m.Contains("Rahmat"));
+        Assert.Contains(fake.NurseMessages, m => m.NurseId == nurseId && m.Message.Contains($"Bron #{booking.Id},") && m.Message.Contains("To'liq to'landi"));
+
+        var overview = await sp.GetRequiredService<MedFlow.Application.MedFlowServis.DashboardServices.Concrete.IDashboardService>().GetOverviewAsync();
+        var order = Assert.Single(overview.RecentOrders, o => o.Id == booking.Id);
+        Assert.Equal((order.Total, PaymentMethod.BankTransfer), (order.PaidTotal, order.PaymentMethod!.Value));
+
+        // Ikkinchi marta "to'landi" qilib bo'lmaydi va xabar ham ketmaydi
+        var sent = fake.Messages.Count;
+        Assert.Null(await service.ReceivePaymentAsync(booking.Id, new ReceiveBookingPaymentRequest { Amount = 1m }, null));
+        Assert.Equal(sent, fake.Messages.Count);
+    }
+
+    [Fact]
     public async Task PastTime_IsRejected()
     {
         var nurseId = await NewNurseAsync();

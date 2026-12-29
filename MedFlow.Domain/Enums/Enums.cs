@@ -78,7 +78,9 @@ public enum PaymentMethod
     Cash = 1,
     Card = 2,
     Click = 3,
-    Payme = 4
+    Payme = 4,
+    /// <summary>Hisob raqamga o'tkazma (h/r).</summary>
+    BankTransfer = 5
 }
 
 /// <summary>Baho qayerdan kelgan.</summary>

@@ -1,3 +1,5 @@
+using MedFlow.Domain.Enums;
+
 namespace MedFlow.Application.MedFlowServis.DashboardServices;
 
 /// <summary>Admin bosh sahifasi uchun hamma narsa bitta so'rovda.</summary>
@@ -70,6 +72,9 @@ public class RecentOrderDto
     public string ServiceType { get; set; } = null!;
     /// <summary>Xizmat + berilgan dorilar.</summary>
     public decimal Total { get; set; }
+    public decimal PaidTotal { get; set; }
+    /// <summary>Oxirgi to'lov usuli; to'lov bo'lmagan bo'lsa null.</summary>
+    public PaymentMethod? PaymentMethod { get; set; }
     public string Status { get; set; } = null!;
 }
 
