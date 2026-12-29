@@ -28,7 +28,10 @@ public class ReceiveBookingPaymentRequest
     public PaymentMethod Method { get; set; } = PaymentMethod.Cash;
     public string? Note { get; set; }
 
-    /// <summary>Bo'lib to'lash (masalan, yarmi naqd, yarmi karta). Berilsa, Amount va Method hisobga olinmaydi.</summary>
+    /// <summary>
+    /// Bronni "to'landi"ga o'tkazish: bitta yoki bir nechta qism (masalan, yarmi naqd, yarmi karta).
+    /// Qismlar jami qolgan qarzga aniq teng bo'lishi shart. Berilsa, Amount va Method hisobga olinmaydi.
+    /// </summary>
     public List<PaymentPartRequest>? Parts { get; set; }
 }
 

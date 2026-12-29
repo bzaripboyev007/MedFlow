@@ -100,11 +100,18 @@ public class BookingTests
         var sp = scope.ServiceProvider;
         var fake = (FakeNotifications)sp.GetRequiredService<MedFlow.Application.Common.Interfaces.INotificationSender>();
 
-        // Qarzdan ko'p yoki bir qismi 0 bo'lsa - hech narsa yozilmaydi
-        foreach (var bad in new[] { Split(half, half + 1), Split(booking.GrandTotal, 0) })
+        // Qarzdan ko'p, kam yoki bir qismi 0 bo'lsa - hech narsa yozilmaydi
+        foreach (var (bad, message) in new[]
+                 {
+                     (Split(half, half + 1), "to'g'ri kelmadi"),
+                     (Split(half, half - 1), "to'g'ri kelmadi"),
+                     (Split(booking.GrandTotal, 0), "0 dan katta")
+                 })
         {
             await using var badScope = _db.NewScope();
-            Assert.Null(await badScope.ServiceProvider.GetRequiredService<IBookingService>().ReceivePaymentAsync(booking.Id, bad, null));
+            var badService = badScope.ServiceProvider.GetRequiredService<IBookingService>();
+            Assert.Null(await badService.ReceivePaymentAsync(booking.Id, bad, null));
+            Assert.Contains(badService.Errors, e => e.ToString().Contains(message));
         }
 
         var paid = await sp.GetRequiredService<IBookingService>().ReceivePaymentAsync(booking.Id, Split(half, half), null);

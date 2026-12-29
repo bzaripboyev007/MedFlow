@@ -64,6 +64,13 @@ public partial class BookingService
                 return false;
             }
 
+            // "To'landiga o'tkazish" (Parts) - kam ham, ko'p ham bo'lmasin. Avans esa qarzdan kam bo'lishi mumkin
+            if (request.Parts is { Count: > 0 } && total != remaining)
+            {
+                error = $"Summa to'g'ri kelmadi. To'lanadigan summa: {Money(remaining)}, kiritilgan: {Money(total)}.";
+                return false;
+            }
+
             if (total > remaining)
             {
                 error = $"Summa qarzdan ko'p. Qolgan to'lov: {Money(remaining)}.";
